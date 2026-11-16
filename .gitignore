@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Gizli bilgiler
+.env
+
+# Botun indirdiği paketler ve geçici dosyalar
+pkgs/
+tmp/
+
+# Editör
+.vscode/
+.idea/
