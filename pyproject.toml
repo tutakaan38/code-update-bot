@@ -1,7 +1,7 @@
 [project]
 name = "code-update-bot"
 version = "0.1.0"
-description = "Add your description here"
+description = "Kırıcı bağımlılık güncellemelerini AST seviyesinde düzelten ve PR açan bot"
 readme = "README.md"
 authors = [
     { name = "ktutak38", email = "kaantutak387@gmail.com" }

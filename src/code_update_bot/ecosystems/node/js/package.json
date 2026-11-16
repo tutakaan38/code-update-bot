@@ -1,0 +1,11 @@
+{
+  "name": "code-update-bot-node-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Code Update Bot için Node/TypeScript analizcisi (Hafta 3)",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/analyze.js"
+  }
+}

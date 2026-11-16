@@ -1,0 +1,102 @@
+"""Botun bütün adımlarının birbirine aktardığı ortak veri modeli.
+
+Python ve Node tarafı aynı yapıları kullanır; böylece çekirdek (core/)
+hangi dille çalıştığını bilmek zorunda kalmaz.
+
+Not: Burada bilerek pydantic yerine dataclass kullanılıyor. Bot pydantic'i
+analiz edip yükselteceği için kendi bağımlılığını bozmasın.
+"""
+
+from dataclasses import dataclass, field
+from enum import Enum
+
+
+class ChangeKind(str, Enum):
+    """Kütüphanedeki bir değişikliğin türü."""
+
+    REMOVED = "removed"  # API silindi
+    RENAMED = "renamed"  # adı değişti veya başka modüle taşındı
+    SIGNATURE = "signature"  # parametreleri / dönüş tipi değişti
+    DEPRECATED = "deprecated"  # hâlâ çalışıyor ama kullanımdan kaldırıldı
+    BEHAVIOR = "behavior"  # imza aynı, davranış değişti (sessiz değişiklik)
+
+
+class RiskLevel(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+@dataclass
+class OutdatedDependency:
+    """Projede yükseltilebilecek bir bağımlılık."""
+
+    package: str  # "pydantic"
+    current: str  # "1.10.13"
+    latest: str  # "2.5.0"
+    ecosystem: str  # "python" veya "node"
+
+    @property
+    def is_major(self) -> bool:
+        """Major sürüm atlaması mı? (kırıcı değişiklik ihtimali yüksek)"""
+        return self.current.split(".")[0] != self.latest.split(".")[0]
+
+
+@dataclass
+class Change:
+    """Kütüphanenin iki sürümü arasındaki tek bir değişiklik."""
+
+    package: str
+    old_version: str
+    new_version: str
+    kind: ChangeKind
+    symbol: str  # "pydantic.BaseModel.dict"
+    new_symbol: str | None  # "pydantic.BaseModel.model_dump"
+    description: str
+    source: str  # "api_diff" veya "changelog"
+    confidence: float = 1.0  # LLM kaynaklıysa < 1.0
+
+
+@dataclass
+class Usage:
+    """Bir değişikliğin projede kullanıldığı tek bir yer."""
+
+    file: str
+    line: int
+    column: int
+    snippet: str  # "data = user.dict()"
+    change: Change
+    certain: bool = True  # tip çözümlemesi emin değilse False
+    covered_by_tests: bool | None = None  # bilinmiyorsa None
+
+
+@dataclass
+class Fix:
+    """Bir veya daha fazla kullanıma uygulanan düzeltme."""
+
+    usages: list[Usage]
+    codemod_path: str
+    diff: str
+    verified: bool = False
+
+
+@dataclass
+class VerificationResult:
+    """Tip kontrolü + test çalıştırmasının sonucu."""
+
+    success: bool
+    output: str  # hata varsa LLM'e geri beslenecek çıktı
+
+
+@dataclass
+class RiskReport:
+    """PR/MR açıklamasına dönüşecek özet."""
+
+    package: str
+    old_version: str
+    new_version: str
+    changes: list[Change] = field(default_factory=list)
+    usages: list[Usage] = field(default_factory=list)
+    fixes: list[Fix] = field(default_factory=list)
+    behavior_diffs: list[str] = field(default_factory=list)
+    level: RiskLevel = RiskLevel.LOW
