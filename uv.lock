@@ -6,6 +6,9 @@ requires-python = ">=3.12"
 name = "code-update-bot"
 version = "0.1.0"
 source = { editable = "." }
+dependencies = [
+    { name = "packaging" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -14,6 +17,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "packaging", specifier = ">=23" }]
 
 [package.metadata.requires-dev]
 dev = [
