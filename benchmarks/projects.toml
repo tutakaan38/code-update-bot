@@ -1,0 +1,104 @@
+# Code Update Bot - Benchmark projeleri
+#
+# Her proje için:
+#   - "before": botun yükselteceği sürüm (eski kütüphaneyle testleri geçer)
+#   - "upgrade": yeni kütüphane sürümü (bununla testler kırılır -> botun düzeltmesi gereken durum)
+#   - "upstream_after": projenin kendi geliştiricilerinin yeni kütüphaneye geçtiği sürüm.
+#     Botun ürettiği düzeltmeyi karşılaştırmak için "doğru cevap" olarak kullanılır.
+#
+# Bütün sürümler commit SHA'sıyla sabitlendi; sonuçlar her bilgisayarda aynı çıkmalı.
+# Çalıştırmak için: uv run python benchmarks/run.py   (ayrıntılar README.md'de)
+
+[[project]]
+name = "pydantic-yaml"
+ecosystem = "python"
+library = "pydantic"
+from_version = "1.10.13"
+to_version = "2.5.3"
+repo = "https://github.com/NowanIlfideme/pydantic-yaml"
+ref = "v0.11.2"
+commit = "54ff4bad7bca758a9dd22a791b707a2b9c27159e"
+upstream_after = "v1.0.0"
+python = "3.11"
+requirements = ["pydantic==1.10.13", "ruamel.yaml<0.18", "pyyaml", "types-PyYAML", "pytest"]
+install_mode = "uv"
+upgrade = ["pydantic==2.5.3"]
+test_args = []
+deselect = []
+expected = { passed = 12, skipped = 2, xfailed = 1 }
+notes = "Küçük kütüphane. parse_raw, parse_obj, class Config, update_forward_refs gibi pydantic v1 API'lerini kullanıyor."
+
+[[project]]
+name = "openapi-python-client"
+ecosystem = "python"
+library = "pydantic"
+from_version = "1.10.11"
+to_version = "2.5.3"
+repo = "https://github.com/openapi-generators/openapi-python-client"
+ref = "v0.15.0"
+commit = "63c87d7117fe363622e9bab0ac901fa60065461a"
+upstream_after = "v0.15.1"
+python = "3.11"
+# Projenin kendi poetry.lock dosyasındaki sürümler
+requirements = [
+    "anyio==3.7.1", "attrs==23.1.0", "autoflake==2.2.0", "black==23.3.0", "certifi==2023.5.7",
+    "click==8.1.4", "h11==0.14.0", "httpcore==0.17.3", "httpx==0.24.1", "idna==3.4",
+    "isort==5.12.0", "jinja2==3.1.2", "markupsafe==2.1.3", "mypy-extensions==1.0.0",
+    "packaging==23.1", "pathspec==0.11.1", "platformdirs==3.8.0", "pydantic==1.10.11",
+    "pyflakes==3.0.1", "pytest==7.4.0", "pytest-mock==3.11.1", "python-dateutil==2.8.2",
+    "python-multipart==0.0.6", "pyyaml==6.0", "shellingham==1.5.0.post1", "six==1.16.0",
+    "sniffio==1.3.0", "tomli==2.0.1", "typer==0.9.0", "typing-extensions==4.7.1",
+]
+# Proje eski bir sürüm yazımı kullanıyor ("^1.4 || ^2.0.0"); yeni kurulum araçları bunu reddediyor.
+# Bu yüzden proje, dönemin poetry-core sürümüyle pip üzerinden kuruluyor.
+install_mode = "pip-legacy"
+upgrade = ["pydantic==2.5.3"]
+test_args = ["tests", "end_to_end_tests"]
+# Bu iki test üretilen kodun biçimini sabit bir "fotoğrafla" karşılaştırıyor. Bu sürümde
+# şablon ile beklenen dosya birbiriyle uyuşmuyor (pydantic'ten bağımsız, proje içi sorun).
+deselect = [
+    "end_to_end_tests/test_end_to_end.py::test_end_to_end",
+    "end_to_end_tests/test_end_to_end.py::test_custom_templates",
+]
+expected = { passed = 445, skipped = 4 }
+notes = "OpenAPI şemalarını pydantic modelleriyle ayrıştırıyor. Geliştiricileri bir sonraki sürümde (v0.15.1) pydantic 2'ye geçti; iki sürüm arasındaki fark neredeyse sadece bu geçiş."
+
+[[project]]
+name = "flask-sqlalchemy"
+ecosystem = "python"
+library = "sqlalchemy"
+from_version = "1.4.52"
+to_version = "2.0.25"
+repo = "https://github.com/pallets-eco/flask-sqlalchemy"
+ref = "2.5.1"
+commit = "da0e0df80cc368d95dc5a118ce857cead172aded"
+upstream_after = "3.1.0"
+python = "3.11"
+# Flask 2.2 uyarıları, uyarı sayan bir testi bozduğu için Flask 2.1'e sabitlendi.
+requirements = ["SQLAlchemy==1.4.52", "Flask==2.1.3", "Werkzeug==2.1.2", "pytest", "mock", "blinker"]
+install_mode = "uv"
+upgrade = ["SQLAlchemy==2.0.25"]
+test_args = []
+deselect = []
+expected = { passed = 73 }
+notes = "sqlalchemy.ext.declarative, eski Query API'si ve declarative_base kullanıyor. 3.0.5 de denendi ama SQLAlchemy 2.0 ile kırılmadığı için elendi."
+
+[[project]]
+name = "sqlalchemy-mixins"
+ecosystem = "python"
+library = "sqlalchemy"
+from_version = "1.4.52"
+to_version = "2.0.25"
+repo = "https://github.com/absent1706/sqlalchemy-mixins"
+ref = "v1.5.3"
+commit = "ce4badbc51f8049783fa3909615ccfc7c1198d98"
+upstream_after = "v2.0.0"
+python = "3.11"
+# Testlerden biri "nose" paketini import ediyor (hiç kullanmıyor).
+requirements = ["SQLAlchemy==1.4.52", "pytest", "nose"]
+install_mode = "uv"
+upgrade = ["SQLAlchemy==2.0.25"]
+test_args = []
+deselect = []
+expected = { passed = 76 }
+notes = "session.query tabanlı akıllı sorgular ve active record kalıbı. Testler sırasında 23 adet SQLAlchemy 2.0 kaldırma uyarısı tetikleniyor."

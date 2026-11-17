@@ -18,3 +18,7 @@ tmp/
 # Editör
 .vscode/
 .idea/
+
+# Benchmark: indirilen projeler ve sanal ortamları
+benchmarks/repos/
+benchmarks/.venvs/
