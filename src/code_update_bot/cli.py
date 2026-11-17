@@ -10,6 +10,7 @@ import argparse
 from pathlib import Path
 
 from .ecosystems import ECOSYSTEMS
+from .models import OutdatedDependency, UpgradeStatus
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -49,8 +50,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "detect":
-            for dep in eco.detector.find_outdated(args.project):
-                print(f"{dep.package}: {dep.current} -> {dep.latest}")
+            _print_outdated(eco.detector.find_outdated(args.project))
         elif args.command == "diff":
             for change in eco.differ.diff(args.package, args.old, args.new):
                 print(f"[{change.kind.value}] {change.symbol}: {change.description}")
@@ -61,5 +61,29 @@ def main(argv: list[str] | None = None) -> int:
     except NotImplementedError as e:
         print(f"Bu komut henüz hazır değil ({e}).")
         return 2
+    except FileNotFoundError as e:
+        print(e)
+        return 1
 
     return 0
+
+
+STATUS_TEXT = {
+    UpgradeStatus.PINNED: "sabitlenmiş",
+    UpgradeStatus.BLOCKED: "aralık yeni sürümü engelliyor",
+    UpgradeStatus.UNBOUNDED: "KORUMASIZ: üst sınır yok, yeni major sessizce kurulabilir",
+}
+
+
+def _print_outdated(deps: list[OutdatedDependency]) -> None:
+    if not deps:
+        print("Güncel olmayan bağımlılık bulunamadı.")
+        return
+    for dep in deps:
+        major = "MAJOR" if dep.is_major else "minor"
+        current = f"alt sınır {dep.current}" if dep.status == UpgradeStatus.UNBOUNDED \
+            else f"şu an {dep.current}"
+        print(f"[{major}] {dep.package}: {current} -> son {dep.latest}")
+        print(f"        {dep.declared or '(sürüm yok)'}  ({dep.source})  {STATUS_TEXT[dep.status]}")
+    majors = sum(d.is_major for d in deps)
+    print(f"\nToplam {len(deps)} güncel olmayan bağımlılık, {majors} tanesi major.")

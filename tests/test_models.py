@@ -31,3 +31,10 @@ def test_risk_raporu_varsayilanlari():
     r = RiskReport("pydantic", "1.10.13", "2.5.0")
     assert r.level == RiskLevel.LOW
     assert r.changes == [] and r.usages == []
+
+
+def test_0x_surumlerde_minor_artis_major_sayilir():
+    assert OutdatedDependency("x", "0.14.1", "0.15.0", "python").is_major
+    assert not OutdatedDependency("x", "1.9.0", "1.10.0", "python").is_major
+    assert not OutdatedDependency("x", "0.15.0", "0.15.1", "python").is_major
+    assert OutdatedDependency("x", "2.9.0.post0", "4.0.0", "python").is_major

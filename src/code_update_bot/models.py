@@ -7,6 +7,7 @@ Not: Burada bilerek pydantic yerine dataclass kullanılıyor. Bot pydantic'i
 analiz edip yükselteceği için kendi bağımlılığını bozmasın.
 """
 
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -27,19 +28,42 @@ class RiskLevel(str, Enum):
     HIGH = "high"
 
 
+class UpgradeStatus(str, Enum):
+    """Bağımlılık dosyasındaki sürüm tanımının yeni sürüme göre durumu."""
+
+    PINNED = "pinned"  # ==1.10.13: tek bir sürüme sabitlenmiş
+    BLOCKED = "blocked"  # >=1.8,<2: aralık yeni sürümü dışlıyor, yükseltmek için değişmeli
+    UNBOUNDED = "unbounded"  # >=0.8: üst sınır yok, yeni major sürüm sessizce kurulabilir
+
+
+def _release(version: str) -> tuple[int, int]:
+    """'1.10.13' -> (1, 10). Sayı olmayan ekler ('2.0b1', '1.5.0.post1') yok sayılır."""
+    parts = [int(m) for m in re.findall(r"\d+", version.split("+")[0])[:2]]
+    return (parts + [0, 0])[0], (parts + [0, 0])[1]
+
+
 @dataclass
 class OutdatedDependency:
     """Projede yükseltilebilecek bir bağımlılık."""
 
     package: str  # "pydantic"
-    current: str  # "1.10.13"
+    current: str  # "1.10.13" (UNBOUNDED'da aralığın alt sınırı)
     latest: str  # "2.5.0"
     ecosystem: str  # "python" veya "node"
+    declared: str = ""  # dosyada yazan aralık: ">=1.8,<2"
+    source: str = ""  # hangi dosyadan: "pyproject.toml"
+    status: UpgradeStatus = UpgradeStatus.PINNED
 
     @property
     def is_major(self) -> bool:
-        """Major sürüm atlaması mı? (kırıcı değişiklik ihtimali yüksek)"""
-        return self.current.split(".")[0] != self.latest.split(".")[0]
+        """Major sürüm atlaması mı? (kırıcı değişiklik ihtimali yüksek)
+
+        0.x sürümlerde minor artış da kırıcı sayılır (semver): 0.14 -> 0.15 major'dır.
+        """
+        cur, new = _release(self.current), _release(self.latest)
+        if cur[0] == 0 and new[0] == 0:
+            return cur[1] != new[1]
+        return cur[0] != new[0]
 
 
 @dataclass

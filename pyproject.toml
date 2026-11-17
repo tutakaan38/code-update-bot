@@ -7,7 +7,9 @@ authors = [
     { name = "ktutak38", email = "kaantutak387@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "packaging>=23",
+]
 
 [project.scripts]
 code-update-bot = "code_update_bot:main"
