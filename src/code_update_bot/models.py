@@ -8,7 +8,7 @@ analiz edip yükselteceği için kendi bağımlılığını bozmasın.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 
 
@@ -78,7 +78,17 @@ class Change:
     new_symbol: str | None  # "pydantic.BaseModel.model_dump"
     description: str
     source: str  # "api_diff" veya "changelog"
-    confidence: float = 1.0  # LLM kaynaklıysa < 1.0
+    confidence: float = 1.0  # tahmin içeriyorsa (LLM, sezgisel kural) < 1.0
+
+    def to_dict(self) -> dict:
+        """JSON'a yazılabilir sözlük (kind metin olarak)."""
+        data = asdict(self)
+        data["kind"] = self.kind.value
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Change":
+        return cls(**{**data, "kind": ChangeKind(data["kind"])})
 
 
 @dataclass

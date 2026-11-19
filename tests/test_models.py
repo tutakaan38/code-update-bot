@@ -38,3 +38,11 @@ def test_0x_surumlerde_minor_artis_major_sayilir():
     assert not OutdatedDependency("x", "1.9.0", "1.10.0", "python").is_major
     assert not OutdatedDependency("x", "0.15.0", "0.15.1", "python").is_major
     assert OutdatedDependency("x", "2.9.0.post0", "4.0.0", "python").is_major
+
+
+def test_change_json_gidis_donus():
+    c = Change("pydantic", "1.10.13", "2.5.3", ChangeKind.BEHAVIOR, "pydantic.fields.Field",
+               None, "varsayılan değişti", "api_diff", 1.0)
+    data = c.to_dict()
+    assert data["kind"] == "behavior"  # JSON'da metin olarak
+    assert Change.from_dict(data) == c

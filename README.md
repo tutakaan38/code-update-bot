@@ -12,7 +12,9 @@ uv sync
 
 ```bash
 uv run code-update-bot detect ./proje --ecosystem python
-uv run code-update-bot diff pydantic 1.10.13 2.5.0 --ecosystem python
+uv run code-update-bot diff pydantic 1.10.13 2.5.3            # okunabilir özet
+uv run code-update-bot diff pydantic 1.10.13 2.5.3 --json     # tamamı JSON olarak
+uv run code-update-bot diff SQLAlchemy 1.4.52 2.0.25 --output fark.json
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.0 --ecosystem python
 ```
 
@@ -30,6 +32,9 @@ src/code_update_bot/
 tests/
 benchmarks/          ← botun test edileceği gerçek projeler
 ```
+
+İndirilen paketler ve hesaplanan farklar `~/.cache/code-update-bot` altında tutulur
+(`--cache-dir` veya `CODE_UPDATE_BOT_CACHE` ile değiştirilebilir). Klasör istenildiği zaman silinebilir.
 
 ## Geliştirme
 
