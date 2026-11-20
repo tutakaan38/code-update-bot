@@ -232,3 +232,17 @@ def test_import_adlari(tmp_path):
 ])
 def test_ozel_isim_kurali(path, private):
     assert is_private(path) is private
+
+
+# --- Sürüm notu sembollerini çözme -----------------------------------------------
+
+
+def test_cozucu_kisa_sembolu_tam_yola_cevirir(differ):
+    resolver = differ.resolver("kutuphane", "1.0", "2.0")
+    # kullanıcının gördüğü yol ve nesnenin asıl yeri birlikte döner
+    assert resolver.old("Model.dict") == ("kutuphane.Model.dict", "kutuphane.cekirdek.Model.dict")
+    assert resolver.old("kutuphane.silinecek") == ("kutuphane.silinecek", "kutuphane.silinecek")
+    assert resolver.old("tasinan") == ("kutuphane.eski_yer.tasinan", "kutuphane.eski_yer.tasinan")
+    assert resolver.old("yok_boyle_bir_sey") is None
+    assert resolver.new("Model.model_dump") == "kutuphane.Model.model_dump"
+    assert resolver.new("silinecek") is None  # yeni sürümde yok

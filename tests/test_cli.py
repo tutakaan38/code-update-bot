@@ -44,3 +44,47 @@ def test_diff_komutu_json(tmp_path, monkeypatch, capsys):
     assert main(["diff", "pydantic", "1.10.13", "2.5.3", "--output", str(out_file)]) == 0
     assert "Kullanımdan kaldırılan (deprecated): 1" in capsys.readouterr().out
     assert json.loads(out_file.read_text())[0]["symbol"] == "pydantic.main.BaseModel.dict"
+
+
+def test_diff_surum_notlariyla(tmp_path, monkeypatch, capsys):
+    """diff --notes-file: sahte paket + gerçek bir not dosyası + sahte LLM, uçtan uca."""
+    import shutil
+
+    from test_python_api_diff import V1, V2, build
+
+    from code_update_bot import cli
+    from code_update_bot.ecosystems import ECOSYSTEMS
+
+    sources = {"1.0": build(tmp_path / "v1", V1), "2.0": build(tmp_path / "v2", V2)}
+    differ = ECOSYSTEMS["python"].differ
+    monkeypatch.setattr(differ, "_cache", tmp_path / "onbellek")
+    monkeypatch.setattr(differ, "_downloader", lambda n, v, t: shutil.copytree(sources[v], t))
+    monkeypatch.setenv("CODE_UPDATE_BOT_CACHE", str(tmp_path / "onbellek"))
+
+    notes_file = tmp_path / "MIGRATION.md"
+    notes_file.write_text("# 2.0\n\nModel.kaydet now writes to disk immediately instead of "
+                          "buffering.\n", encoding="utf-8")
+
+    class FakeLLM:
+        provider, model = "sahte", "test"
+
+        def extract(self, system, prompt, schema):
+            return {"changes": [{
+                "kind": "behavior", "symbol": "Model.kaydet", "new_symbol": None,
+                "description": "kaydet artık hemen diske yazıyor",
+                "evidence": "Model.kaydet now writes to disk immediately",
+            }]}
+
+    monkeypatch.setattr(cli, "client_from_settings", lambda *a: FakeLLM())
+
+    assert main(["diff", "kutuphane", "1.0", "2.0", "--notes-file", str(notes_file),
+                 "--json"]) == 0
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)  # stdout sadece JSON: bilgi mesajları stderr'de
+    # API diff de Model.kaydet için bir davranış kaydı buluyor (zaman_asimi 30 -> 5). Sürüm
+    # notu aynı sembol ve türde olduğu için yeni kayıt açılmaz, o kayıt zenginleştirilir.
+    [behavior] = [c for c in data if c["source"] == "api_diff+changelog"]
+    assert behavior["symbol"] == "kutuphane.cekirdek.Model.kaydet"
+    assert behavior["confidence"] == 1.0 and "hemen diske" in behavior["description"]
+    assert behavior["evidence"] == "Model.kaydet now writes to disk immediately"
+    assert "Sürüm notlarından: 1 kayıt zenginleştirildi, 0 yeni" in captured.err

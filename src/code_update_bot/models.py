@@ -77,8 +77,9 @@ class Change:
     symbol: str  # "pydantic.BaseModel.dict"
     new_symbol: str | None  # "pydantic.BaseModel.model_dump"
     description: str
-    source: str  # "api_diff" veya "changelog"
+    source: str  # "api_diff", "changelog" veya "api_diff+changelog"
     confidence: float = 1.0  # tahmin içeriyorsa (LLM, sezgisel kural) < 1.0
+    evidence: str = ""  # sürüm notundan birebir alıntı (LLM kaynaklı kayıtlarda)
 
     def to_dict(self) -> dict:
         """JSON'a yazılabilir sözlük (kind metin olarak)."""

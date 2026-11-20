@@ -15,6 +15,11 @@ uv run code-update-bot detect ./proje --ecosystem python
 uv run code-update-bot diff pydantic 1.10.13 2.5.3            # okunabilir özet
 uv run code-update-bot diff pydantic 1.10.13 2.5.3 --json     # tamamı JSON olarak
 uv run code-update-bot diff SQLAlchemy 1.4.52 2.0.25 --output fark.json
+
+# Sürüm notları ve geçiş rehberiyle birlikte (LLM)
+uv run code-update-bot diff pydantic 1.10.13 2.5.3 --notes-preview   # LLM'siz: hangi belgeler gidecek?
+uv run code-update-bot diff pydantic 1.10.13 2.5.3 --notes           # Claude ile (ANTHROPIC_API_KEY gerekir)
+uv run code-update-bot diff pydantic 1.10.13 2.5.3 --notes --llm ollama --model llama3.1:8b  # yerel model
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.0 --ecosystem python
 ```
 
@@ -33,7 +38,10 @@ tests/
 benchmarks/          ← botun test edileceği gerçek projeler
 ```
 
-İndirilen paketler ve hesaplanan farklar `~/.cache/code-update-bot` altında tutulur
+Sürüm notu analizi için `export ANTHROPIC_API_KEY=...` (Claude) ya da `--llm ollama` (yerel model) gerekir.
+LLM cevapları önbelleğe yazılır; aynı metin ikinci kez ücretlendirilmez.
+
+İndirilen paketler, hesaplanan farklar ve LLM cevapları `~/.cache/code-update-bot` altında tutulur
 (`--cache-dir` veya `CODE_UPDATE_BOT_CACHE` ile değiştirilebilir). Klasör istenildiği zaman silinebilir.
 
 ## Geliştirme

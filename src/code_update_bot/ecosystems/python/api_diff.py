@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+from collections import Counter
 from collections.abc import Callable, Iterator
 from importlib.metadata import version as installed_version
 from pathlib import Path
@@ -519,12 +520,99 @@ def compare(old: griffe.Object, new: griffe.Object, package: str,
     return sorted(changes, key=lambda c: (KIND_ORDER.index(c.kind), c.symbol))
 
 
+class PythonSymbolResolver:
+    """LLM'in sürüm notundan çıkardığı sembolü gerçek API yoluna çevirir.
+
+    'BaseModel.dict'  -> ('pydantic.BaseModel.dict', 'pydantic.main.BaseModel.dict')
+                          (görünen yol: kullanıcının yazdığı,  asıl yol: nesnenin gerçek yeri)
+    Denenen sıra:
+      1. Yazıldığı gibi veya paket adı eklenerek doğrudan arama
+      2. Sonek eşleşmesi: '.Session.query' ile biten yollar; hepsi AYNI nesneyi
+         gösteriyorsa (takma adlar) kabul edilir, farklı nesneler varsa belirsizdir -> None
+    """
+
+    def __init__(self, old_roots: list[griffe.Object], new_roots: list[griffe.Object]):
+        self._old = old_roots
+        self._new = new_roots
+        self._paths: dict[int, list[tuple[str, str]]] = {}
+
+    def old(self, symbol: str) -> tuple[str, str] | None:
+        return self._resolve(symbol, self._old)
+
+    def new(self, symbol: str | None) -> str | None:
+        found = self._resolve(symbol, self._new) if symbol else None
+        return found[0] if found else None
+
+    def _resolve(self, symbol: str, roots: list[griffe.Object]) -> tuple[str, str] | None:
+        symbol = symbol.strip().strip("`").lstrip("@~").removesuffix("()")
+        if not symbol:
+            return None
+        for root in roots:
+            candidates = [symbol] if symbol.split(".")[0] == root.name else []
+            candidates.append(f"{root.name}.{symbol}")
+            for candidate in candidates:
+                obj = _lookup(root, candidate)
+                if obj is not None:
+                    target = _resolve(obj)
+                    return candidate, (target.path if target is not None else candidate)
+        matches = [
+            (visible, canonical) for root in roots for visible, canonical in self._all(root)
+            if visible.endswith("." + symbol)
+        ]
+        if not matches:
+            return None
+        # Birden fazla farklı nesne eşleşiyorsa: en çok yoldan dışa açılan nesne, ikinciden
+        # en az İKİ KAT fazla yoldan açılıyorsa o seçilir. SQLAlchemy 1.4'te Engine.execute
+        # 6 yoldan, future.Engine.execute 3 yoldan açılıyor -> seçilir. Tek başına 'execute'
+        # ise 26 farklı nesneye uyuyor ve ilk ikisi 10'a 9 -> belirsiz.
+        counts = Counter(canonical for _, canonical in matches).most_common()
+        if len(counts) > 1 and counts[0][1] < 2 * counts[1][1]:
+            return None
+        best = counts[0][0]
+        return min((m for m in matches if m[1] == best), key=lambda m: len(m[0]))
+
+    def _all(self, root: griffe.Object) -> list[tuple[str, str]]:
+        """Paketteki herkese açık bütün (görünen yol, asıl yol) çiftleri; bir kez hesaplanır."""
+        if id(root) not in self._paths:
+            pairs = []
+            for member in walk(root):
+                if is_private(member.path):
+                    continue
+                target = _resolve(member)
+                pairs.append((member.path, target.path if target is not None else member.path))
+                if member.is_alias and target is not None and target.is_class:
+                    # from pydantic import BaseModel -> pydantic.BaseModel.dict de görünen yoldur
+                    pairs += [(f"{member.path}.{name}", m.path)
+                              for name, m in target.members.items()
+                              if not name.startswith("_")]
+            self._paths[id(root)] = pairs
+        return self._paths[id(root)]
+
+
 class PythonApiDiffer(ApiDiffer):
     def __init__(self, cache: Path | None = None, downloader: Downloader = install_wheel):
         # cache=None: her çağrıda core/cache.py'deki kurala göre bulunur
         # downloader: testlerde gerçek indirme yerine sahte paket klasörü verilebilir
         self._cache = cache
         self._downloader = downloader
+
+    def _load(self, package: str, version: str) -> list[griffe.Object]:
+        """Paketin bir sürümünü (gerekirse indirip) statik olarak okur."""
+        root = self._cache or cache_root()
+        folder = package_dir(root, package, version, self._downloader)
+        names = import_names(folder, package)
+        if not names:
+            raise RuntimeError(f"{package} paketinde okunabilir bir Python modülü bulunamadı.")
+        logging.getLogger("griffe").setLevel(logging.ERROR)  # griffe'nin ayrıntılı uyarıları
+        return [load_static(name, folder) for name in names]
+
+    def import_name(self, package: str, version: str) -> str:
+        root = self._cache or cache_root()
+        names = import_names(package_dir(root, package, version, self._downloader), package)
+        return names[0] if names else canonicalize_name(package).replace("-", "_")
+
+    def resolver(self, package: str, old: str, new: str) -> PythonSymbolResolver:
+        return PythonSymbolResolver(self._load(package, old), self._load(package, new))
 
     def diff(self, package: str, old: str, new: str) -> list[Change]:
         root = self._cache or cache_root()
@@ -534,16 +622,15 @@ class PythonApiDiffer(ApiDiffer):
             if data.get("schema") == CACHE_SCHEMA:
                 return [Change.from_dict(c) for c in data["changes"]]
 
-        old_dir = package_dir(root, package, old, self._downloader)
-        new_dir = package_dir(root, package, new, self._downloader)
-        names = [n for n in import_names(old_dir, package) if n in import_names(new_dir, package)]
+        old_roots = {r.name: r for r in self._load(package, old)}
+        new_roots = {r.name: r for r in self._load(package, new)}
+        names = [n for n in old_roots if n in new_roots]
         if not names:
             raise RuntimeError(f"{package} paketinde okunabilir bir Python modülü bulunamadı.")
 
-        logging.getLogger("griffe").setLevel(logging.ERROR)  # griffe'nin ayrıntılı uyarıları
         changes = []
         for name in names:
-            changes += compare(load_static(name, old_dir), load_static(name, new_dir),
+            changes += compare(old_roots[name], new_roots[name],
                                canonicalize_name(package), old, new)
 
         cached.parent.mkdir(parents=True, exist_ok=True)
