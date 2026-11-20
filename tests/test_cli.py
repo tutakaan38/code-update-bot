@@ -88,3 +88,61 @@ def test_diff_surum_notlariyla(tmp_path, monkeypatch, capsys):
     assert behavior["confidence"] == 1.0 and "hemen diske" in behavior["description"]
     assert behavior["evidence"] == "Model.kaydet now writes to disk immediately"
     assert "Sürüm notlarından: 1 kayıt zenginleştirildi, 0 yeni" in captured.err
+
+
+def _analyze_project(tmp_path):
+    from code_update_bot.models import Change, ChangeKind
+
+    project = tmp_path / "proje"
+    (project / "app").mkdir(parents=True)
+    (project / "app" / "m.py").write_text(
+        "from pydantic import BaseModel\n\n"
+        "class User(BaseModel):\n"
+        "    pass\n\n"
+        "def f(u: User):\n"
+        "    return u.dict()\n"
+    )
+    changes = tmp_path / "degisiklikler.json"
+    change = Change("pydantic", "1.10.13", "2.5.3", ChangeKind.DEPRECATED,
+                    "pydantic.BaseModel.dict", "pydantic.BaseModel.model_dump",
+                    "dict yerine model_dump", "api_diff")
+    changes.write_text(json.dumps([change.to_dict()]))
+    return project, changes
+
+
+def test_analyze_komutu_rapor(tmp_path, monkeypatch, capsys):
+    from code_update_bot.ecosystems import ECOSYSTEMS
+
+    project, changes = _analyze_project(tmp_path)
+    # --changes verildiğinde diff yeniden hesaplanmaz; resolver da indirme yapmasın
+    monkeypatch.setattr(ECOSYSTEMS["python"].differ, "resolver", lambda *a: None)
+
+    code = main(["analyze", str(project), "pydantic", "1.10.13", "2.5.3",
+                 "--changes", str(changes), "--no-pyright"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "1 dosyada 1 kullanım (1 kesin, 0 olası)" in out
+    assert "app/m.py" in out and "7:12" in out and "return u.dict()" in out
+    assert "pydantic.BaseModel.dict => pydantic.BaseModel.model_dump  (çağrı)" in out
+
+
+def test_analyze_komutu_json(tmp_path, monkeypatch, capsys):
+    from code_update_bot.ecosystems import ECOSYSTEMS
+
+    project, changes = _analyze_project(tmp_path)
+    monkeypatch.setattr(ECOSYSTEMS["python"].differ, "resolver", lambda *a: None)
+
+    assert main(["analyze", str(project), "pydantic", "1.10.13", "2.5.3",
+                 "--changes", str(changes), "--no-pyright", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["files_scanned"] == 1
+    [usage] = data["usages"]
+    assert (usage["file"], usage["line"], usage["via"]) == ("app/m.py", 7, "call")
+    assert usage["change"]["kind"] == "deprecated"
+
+
+def test_analyze_bozuk_degisiklik_dosyasi(tmp_path, capsys):
+    bad = tmp_path / "x.json"
+    bad.write_text("{}")
+    assert main(["analyze", str(tmp_path), "pydantic", "1", "2", "--changes", str(bad)]) == 1
+    assert "diff --output" in capsys.readouterr().out

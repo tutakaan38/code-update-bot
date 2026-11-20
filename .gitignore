@@ -22,3 +22,7 @@ tmp/
 # Benchmark: indirilen projeler ve sanal ortamları
 benchmarks/repos/
 benchmarks/.venvs/
+
+
+
+pydantic-sonuc.json

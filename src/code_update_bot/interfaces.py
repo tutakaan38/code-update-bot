@@ -42,8 +42,26 @@ class ApiDiffer(ABC):
 
 class ImpactAnalyzer(ABC):
     @abstractmethod
-    def find_usages(self, project: Path, changes: list[Change]) -> list[Usage]:
-        """Değişikliklerin projede kullanıldığı yerleri döner."""
+    def find_usages(self, project: Path, changes: list[Change],
+                    resolver: SymbolResolver | None = None) -> list[Usage]:
+        """Değişikliklerin projede kullanıldığı yerleri döner.
+
+        resolver: takma ad yollarını asıl yollara çevirir (pydantic.BaseModel ->
+        pydantic.main.BaseModel). Verilmezse sadece birebir aynı yollar eşleşir.
+        """
+
+    # Aşağıdakiler zorunlu değil; uygulanmayan ekosistemde atlanır / "henüz yok" der.
+
+    def verify_types(self, project: Path, usages: list[Usage],
+                     python: Path | None = None) -> list[Usage]:
+        """Belirsiz kullanımları tip denetleyicisiyle doğrular veya eler."""
+        return usages
+
+    def add_coverage(self, project: Path, usages: list[Usage], *, python: Path | None = None,
+                     coverage_file: Path | None = None,
+                     test_args: list[str] | None = None) -> list[Usage]:
+        """Her kullanımın testlerde çalışıp çalışmadığını (covered_by_tests) doldurur."""
+        raise NotImplementedError("Bu ekosistemde test kapsamı henüz yok")
 
 
 class CodemodGenerator(ABC):

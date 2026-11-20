@@ -96,13 +96,28 @@ class Change:
 class Usage:
     """Bir değişikliğin projede kullanıldığı tek bir yer."""
 
-    file: str
-    line: int
-    column: int
+    file: str  # proje köküne göre yol: "src/app/models.py"
+    line: int  # 1'den başlar
+    column: int  # 1'den başlar (editörlerdeki gibi)
     snippet: str  # "data = user.dict()"
     change: Change
-    certain: bool = True  # tip çözümlemesi emin değilse False
+    certain: bool = True  # alıcının tipi bilinmiyorsa False (sadece isim eşleşti)
     covered_by_tests: bool | None = None  # bilinmiyorsa None
+    via: str = ""  # import, call, attribute, reference, inheritance, override, decorator
+    statement_line: int = 0  # kullanımın içinde bulunduğu deyimin ilk satırı (kapsam için)
+    receiver_type: str = ""  # pyright'ın bulduğu alıcı tipi ("User", "Session | None")
+    # Olası kullanımlarda aynı isimli üyeye sahip diğer sınıflar: x.get() -> Query.get mi,
+    # Session.get mi? Tip bilinene kadar hepsi aday.
+    alternatives: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        data["change"] = self.change.to_dict()
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Usage":
+        return cls(**{**data, "change": Change.from_dict(data["change"])})
 
 
 @dataclass
