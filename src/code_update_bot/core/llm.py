@@ -31,6 +31,8 @@ DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "ollama": "llama3.1:8b"}
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
 RETRY_STATUS = {429, 500, 502, 503, 529}  # hız sınırı ve geçici sunucu hataları
+DEFAULT_TOOL = "record_changes"
+DEFAULT_TOOL_DESCRIPTION = "Record the breaking changes found in the text."
 
 
 class LLMError(RuntimeError):
@@ -41,8 +43,10 @@ class LLMClient(Protocol):
     provider: str
     model: str
 
-    def extract(self, system: str, prompt: str, schema: dict) -> dict:
-        """Şemaya uyan bir JSON nesnesi döndürür."""
+    def extract(self, system: str, prompt: str, schema: dict, *, tool: str = ...,
+                description: str = ...) -> dict:
+        """Şemaya uyan bir JSON nesnesi döndürür. tool/description: Claude'daki aracın adı ve
+        açıklaması (sürüm notu analizi: record_changes, codemod: write_codemod)."""
         ...
 
 
@@ -82,7 +86,8 @@ class AnthropicClient:
         self.model = model
         self.timeout = timeout
 
-    def build_request(self, system: str, prompt: str, schema: dict) -> dict:
+    def build_request(self, system: str, prompt: str, schema: dict, *,
+                      tool: str = DEFAULT_TOOL, description: str = DEFAULT_TOOL_DESCRIPTION) -> dict:
         return {
             "model": self.model,
             "max_tokens": 8192,
@@ -90,17 +95,15 @@ class AnthropicClient:
             # reddediyor (400). Tekrarlanabilirliği LLM önbelleği sağlıyor.
             "system": system,
             "messages": [{"role": "user", "content": prompt}],
-            "tools": [{
-                "name": "record_changes",
-                "description": "Record the breaking changes found in the text.",
-                "input_schema": schema,
-            }],
-            "tool_choice": {"type": "tool", "name": "record_changes"},
+            "tools": [{"name": tool, "description": description, "input_schema": schema}],
+            "tool_choice": {"type": "tool", "name": tool},
         }
 
-    def extract(self, system: str, prompt: str, schema: dict) -> dict:
+    def extract(self, system: str, prompt: str, schema: dict, *, tool: str = DEFAULT_TOOL,
+                description: str = DEFAULT_TOOL_DESCRIPTION) -> dict:
         response = _post_json(
-            ANTHROPIC_URL, self.build_request(system, prompt, schema),
+            ANTHROPIC_URL,
+            self.build_request(system, prompt, schema, tool=tool, description=description),
             {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION},
             self.timeout,
         )
@@ -119,7 +122,9 @@ class OllamaClient:
         self.host = (host or os.environ.get("OLLAMA_HOST") or "http://localhost:11434").rstrip("/")
         self.timeout = timeout
 
-    def extract(self, system: str, prompt: str, schema: dict) -> dict:
+    def extract(self, system: str, prompt: str, schema: dict, *, tool: str = DEFAULT_TOOL,
+                description: str = DEFAULT_TOOL_DESCRIPTION) -> dict:
+        # Ollama'da araç yok: şema doğrudan 'format' ile verilir; tool/description kullanılmaz
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system},

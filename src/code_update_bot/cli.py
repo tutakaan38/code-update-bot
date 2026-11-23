@@ -12,6 +12,9 @@
     code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --python ./proje/.venv/bin/python
     code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --changes pydantic-sonuc.json
     code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --coverage --output etki.json
+    code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --diff
+    code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --usages etki.json --patch duzeltme.patch
+    code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm      # sadece hazır şablonlar
 """
 
 import argparse
@@ -68,19 +71,22 @@ def _build_parser() -> argparse.ArgumentParser:
                        help=f"LLM'e gidecek toplam metin sınırı (varsayılan: {DEFAULT_MAX_CHARS})")
     add_ecosystem(p)
 
+    def add_analysis(p: argparse.ArgumentParser) -> None:
+        p.add_argument("project", type=Path)
+        p.add_argument("package")
+        p.add_argument("old")
+        p.add_argument("new")
+        p.add_argument("--changes", type=Path, metavar="DOSYA",
+                       help="'diff --output' ile kaydedilmiş değişiklik listesi (ör. --notes ile "
+                            "zenginleştirilmiş). Verilmezse API diff yeniden hesaplanır.")
+        p.add_argument("--python", type=Path,
+                       help="projenin sanal ortamındaki python (pyright ve coverage için; "
+                            "varsayılan: proje/.venv)")
+        p.add_argument("--no-pyright", action="store_true",
+                       help="olası kullanımları pyright ile doğrulama")
+
     p = sub.add_parser("analyze", help="Değişikliklerin projede nerede kullanıldığını bulur")
-    p.add_argument("project", type=Path)
-    p.add_argument("package")
-    p.add_argument("old")
-    p.add_argument("new")
-    p.add_argument("--changes", type=Path, metavar="DOSYA",
-                   help="'diff --output' ile kaydedilmiş değişiklik listesi (ör. --notes ile "
-                        "zenginleştirilmiş). Verilmezse API diff yeniden hesaplanır.")
-    p.add_argument("--python", type=Path,
-                   help="projenin sanal ortamındaki python (pyright ve coverage için; "
-                        "varsayılan: proje/.venv)")
-    p.add_argument("--no-pyright", action="store_true",
-                   help="olası kullanımları pyright ile doğrulama")
+    add_analysis(p)
     cov = p.add_mutually_exclusive_group()
     cov.add_argument("--coverage", action="store_true",
                      help="projenin testlerini coverage ile çalıştır (proje kodu çalışır!)")
@@ -90,6 +96,24 @@ def _build_parser() -> argparse.ArgumentParser:
                    help="--coverage ile pytest'e verilecek ek argümanlar (tek metin)")
     p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
     p.add_argument("--output", type=Path, help="sonucu JSON dosyasına yaz")
+    add_ecosystem(p)
+
+    p = sub.add_parser("codemod", help="Kesin kullanımlar için codemod üretir ve diff gösterir "
+                                       "(proje dosyalarını değiştirmez)")
+    add_analysis(p)
+    p.add_argument("--usages", type=Path, metavar="DOSYA",
+                   help="'analyze --output' ile kaydedilmiş kullanımlar (analiz tekrarlanmaz)")
+    p.add_argument("--llm", choices=["anthropic", "ollama"],
+                   help="şablona uymayan değişiklikler için LLM (varsayılan: anthropic)")
+    p.add_argument("--model", help="model adı")
+    p.add_argument("--no-llm", action="store_true",
+                   help="LLM'i hiç çağırma: sadece hazır şablonlar ve önbellek")
+    p.add_argument("--refresh", action="store_true",
+                   help="önbellekteki codemod'ları yok say, yeniden üret")
+    p.add_argument("--diff", action="store_true", help="değişiklikleri diff olarak göster")
+    p.add_argument("--patch", type=Path, metavar="DOSYA",
+                   help="birleşik diff'i dosyaya yaz ('git apply DOSYA' ile uygulanabilir)")
+    p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
     add_ecosystem(p)
 
     return parser
@@ -122,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"\nJSON yazıldı: {args.output}")
         elif args.command == "analyze":
             _analyze(eco, args)
+        elif args.command == "codemod":
+            _codemod(eco, args)
     except NotImplementedError as e:
         print(f"Bu komut henüz hazır değil ({e}).")
         return 2
@@ -143,9 +169,17 @@ def _load_changes(path: Path) -> list[Change]:
                            f"olmalı ({e}).") from e
 
 
-def _analyze(eco, args) -> None:
-    """Etki analizi: kullanım noktaları -> (pyright) -> (kapsam) -> rapor."""
-    project = args.project.resolve()
+def _python_for(args, project: Path) -> Path | None:
+    # absolute(), resolve() değil: sanal ortamdaki python bir sembolik bağlantıdır; çözülürse
+    # sistem Python'una gider ve ortamdaki paketler görünmez
+    python = args.python.expanduser().absolute() if args.python else default_python(project)
+    if python is not None and not python.exists():
+        raise FileNotFoundError(f"Python bulunamadı: {python}")
+    return python
+
+
+def _find_usages(eco, args, project: Path) -> list[Usage]:
+    """analyze ve codemod'un ortak adımı: değişiklikler -> kullanımlar -> (pyright)."""
     if args.changes:
         changes = _load_changes(args.changes)
     else:
@@ -154,17 +188,19 @@ def _analyze(eco, args) -> None:
         resolver = eco.differ.resolver(args.package, args.old, args.new)
     except NotImplementedError:
         resolver = None
-    # absolute(), resolve() değil: sanal ortamdaki python bir sembolik bağlantıdır; çözülürse
-    # sistem Python'una gider ve ortamdaki paketler görünmez
-    python = args.python.expanduser().absolute() if args.python else default_python(project)
-    if python is not None and not python.exists():
-        raise FileNotFoundError(f"Python bulunamadı: {python}")
-
+    python = _python_for(args, project)
     usages = eco.analyzer.find_usages(project, changes, resolver=resolver)
     if not args.no_pyright:
         usages = eco.analyzer.verify_types(project, usages, python)
+    return usages
+
+
+def _analyze(eco, args) -> None:
+    """Etki analizi: kullanım noktaları -> (pyright) -> (kapsam) -> rapor."""
+    project = args.project.resolve()
+    usages = _find_usages(eco, args, project)
     if args.coverage or args.coverage_file:
-        usages = eco.analyzer.add_coverage(project, usages, python=python,
+        usages = eco.analyzer.add_coverage(project, usages, python=_python_for(args, project),
                                            coverage_file=args.coverage_file,
                                            test_args=args.test_args.split())
 
@@ -183,6 +219,105 @@ def _analyze(eco, args) -> None:
     _print_usages(args, usages, context)
     if args.output:
         print(f"\nJSON yazıldı: {args.output}")
+
+
+def _load_usages(path: Path, args) -> list[Usage]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if (data.get("package"), data.get("old_version"), data.get("new_version")) != \
+                (args.package, args.old, args.new):
+            raise ValueError(f"dosya {data.get('package')} {data.get('old_version')} -> "
+                             f"{data.get('new_version')} için")
+        return [Usage.from_dict(item) for item in data["usages"]]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        raise RuntimeError(f"{path} okunamadı; aynı paket ve sürümlerle 'analyze --output' ile "
+                           f"üretilmiş bir dosya olmalı ({e}).") from e
+
+
+UNIT_TEXT = {
+    "ready": "hazır", "manual": "ELLE düzeltilmeli", "needs_llm": "LLM gerekli",
+    "failed": "BAŞARISIZ",
+}
+ORIGIN_TEXT = {"template": "şablon", "llm": "LLM", "user": "elle düzenlenmiş"}
+
+
+def _codemod(eco, args) -> None:
+    """Codemod üretimi: kullanımlar -> codemod (önbellek / şablon / LLM) -> diff."""
+    project = args.project.resolve()
+    if args.usages:
+        usages = _load_usages(args.usages, args)
+    else:
+        usages = _find_usages(eco, args, project)
+
+    def factory():
+        llm = client_from_settings(args.llm, args.model)
+        _log(f"Şablona uymayan değişiklikler için LLM: {llm.provider}/{llm.model}")
+        return llm
+
+    def progress(index: int, total: int, unit) -> None:
+        _log(f"  [{index}/{total}] {unit.change.symbol} ({unit.method}, "
+             f"{len(unit.usages)} kullanım)")
+
+    generator = eco.codemods
+    fixes = generator.generate_and_apply(project, usages, llm=None if args.no_llm else factory,
+                                         refresh=args.refresh, progress=progress)
+    results = getattr(generator, "results", [])
+    skipped = getattr(generator, "skipped", [])
+    patch = generator.patch() if hasattr(generator, "patch") else \
+        "".join(fix.diff for fix in fixes)
+    if args.patch:
+        args.patch.write_text(patch, encoding="utf-8")
+
+    if args.json:
+        print(json.dumps({
+            "package": args.package, "old_version": args.old, "new_version": args.new,
+            "project": str(project),
+            "codemods": [{
+                "symbol": r.change.symbol, "kind": r.change.kind.value, "method": r.method,
+                "status": r.status, "origin": r.origin, "cached": r.cached,
+                "explanation": r.explanation, "codemod": r.codemod_path, "error": r.error,
+                "usages": r.usages, "applied": r.applied, "conflicts": r.conflicts,
+                "errors": r.errors,
+            } for r in results],
+            "skipped": [{"file": u.file, "line": u.line, "symbol": u.change.symbol,
+                         "reason": reason} for u, reason in skipped],
+            "fixes": [{"file": f.file, "symbol": f.change.symbol if f.change else "",
+                       "origin": f.origin, "codemod": f.codemod_path, "diff": f.diff,
+                       "lines": [u.line for u in f.usages]} for f in fixes],
+            "patch": patch,
+        }, ensure_ascii=False, indent=2))
+        return
+
+    print(f"{args.package} {args.old} -> {args.new}: {len(usages)} kullanım, "
+          f"{len(results)} codemod birimi\n")
+    for r in results:
+        source = ORIGIN_TEXT.get(r.origin, r.method) + (", önbellekten" if r.cached else "")
+        print(f"  [{UNIT_TEXT[r.status]}] {r.change.symbol}  ({source})")
+        if r.status == "ready":
+            extra = f", {r.conflicts} çakışma" if r.conflicts else ""
+            print(f"      {r.applied}/{r.usages} kullanım düzeltildi{extra}")
+        if r.explanation and r.origin != "template":
+            print(f"      {r.explanation}")
+        for error in ([r.error] if r.error else []) + r.errors[:3]:
+            print(f"      hata: {error}")
+        if r.codemod_path:
+            print(f"      codemod: {r.codemod_path}")
+    if skipped:
+        reasons = Counter(reason for _, reason in skipped)
+        print(f"\nDüzeltilmeyen {len(skipped)} kullanım:")
+        for reason, count in reasons.most_common():
+            print(f"  {count:4}  {reason}")
+
+    files = len({fix.file for fix in fixes})
+    print(f"\n{len(fixes)} düzeltme, {files} dosya.", end=" ")
+    print("Proje dosyaları DEĞİŞTİRİLMEDİ.")
+    if args.diff and patch:
+        print("\n" + patch)
+    if args.patch:
+        print(f"Birleşik diff yazıldı: {args.patch}  (incelemek için: git apply --stat "
+              f"{args.patch}; uygulamak için: git apply {args.patch})")
+    elif not args.diff and patch:
+        print("Değişiklikleri görmek için --diff, kaydetmek için --patch DOSYA.")
 
 
 def _log(message: str) -> None:

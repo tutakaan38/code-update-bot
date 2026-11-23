@@ -122,12 +122,15 @@ class Usage:
 
 @dataclass
 class Fix:
-    """Bir veya daha fazla kullanıma uygulanan düzeltme."""
+    """Bir codemod'un bir dosyadaki kullanımlara uygulanması (henüz diske yazılmadı)."""
 
     usages: list[Usage]
-    codemod_path: str
-    diff: str
-    verified: bool = False
+    codemod_path: str  # önbellekteki .py dosyası (incelenebilir, düzenlenebilir)
+    diff: str  # bu adımın unified diff'i (aynı dosyadaki önceki codemod'ların üstüne)
+    verified: bool = False  # Salı: yeni sürümle pyright + pytest geçti mi?
+    change: Change | None = None
+    file: str = ""  # proje köküne göre yol
+    origin: str = ""  # "template" | "llm" | "user" (önbellekte elle düzenlenmiş)
 
 
 @dataclass

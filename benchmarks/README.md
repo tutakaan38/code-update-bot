@@ -106,3 +106,22 @@ Kaçırılan 16 madde (sadece API diff ile; çoğu sürüm notlarında yazıyor,
 | Davranış değişikliği | 11 | `Optional[str]` alanı v2'de zorunlu; `joinedload('metin')` 2.0'da hata; hata mesajı biçimi; model artık dict'e eşit değil |
 | `**kwargs` arkasındaki parametre | 3 | `sessionmaker(autocommit=True)`, `contains_eager(alias=...)`, `Field(min_items=...)` |
 | Protokol / dinamik kullanım | 2 | `__get_validators__` kancası; `obj.relation` (setattr ile eklenmiş) |
+
+## Codemod denemesi: openapi-python-client (23 Kasım 2026)
+
+Şablonların ürettiği diff, projenin kendi pydantic 2 geçişiyle (`v0.15.0` → `v0.15.1`) karşılaştırıldı:
+
+```bash
+uv run code-update-bot analyze benchmarks/repos/openapi-python-client pydantic 1.10.11 2.5.3 \
+    --python <ortam>/bin/python --output /tmp/etki.json
+uv run code-update-bot codemod benchmarks/repos/openapi-python-client pydantic 1.10.11 2.5.3 \
+    --usages /tmp/etki.json --no-llm --patch /tmp/oapc.patch
+```
+
+| Ölçü | Sonuç |
+|---|---|
+| `.construct()` → `.model_construct()` | 214/214 (upstream da 214) |
+| `parse_obj`, `schema`, `update_forward_refs` | 4/4, 1/1, 3/3 |
+| Eklenen satırların upstream ile aynı olanı | 196/196 (biçim farkı yok sayılınca; upstream `black` ile satır bölmüş) |
+| `git apply --check` | temiz |
+| LLM'e kalan | `Config` sınıfları (26), `pydantic.Extra` import'u (26), `.dict()` imza değişikliği (1) |

@@ -26,6 +26,11 @@ uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --python ./proje/.venv/bin/python
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --changes pydantic-sonuc.json  # --notes çıktısıyla
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --coverage --output etki.json
+
+# Codemod: kesin kullanımları düzelten diff (proje dosyaları değiştirilmez)
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --diff
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --usages etki.json --patch duzeltme.patch
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm   # sadece hazır şablonlar
 ```
 
 `analyze` üç aşamada çalışır:
@@ -39,6 +44,22 @@ uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --coverage --outpu
 3. **coverage.py** (isteğe bağlı): `--coverage` projenin testlerini çalıştırır ve her kullanımın
    testlerde çalışıp çalışmadığını işaretler. **Proje kodu çalışır**, sadece güvendiğiniz projelerde
    kullanın. CI'da üretilmiş bir `coverage json` dosyası varsa `--coverage-file` ile verilebilir.
+
+`codemod` her değişiklik için bir LibCST dönüştürücüsü bulur ve kesin kullanımlara uygular:
+
+1. **Önbellek**: aynı yükseltme için daha önce üretilmiş codemod (`~/.cache/code-update-bot/codemods/`).
+   Bu `.py` dosyaları incelenip elle düzenlenebilir; düzenlenen sürüm korunur ve kullanılır.
+2. **Hazır şablon**: aynı sınıfta ad değişikliği (`.dict()` → `.model_dump()`) ve aynı adın başka
+   modüle taşınması (`from a import X` → `from b import X`). LLM çağrılmaz.
+3. **LLM**: geri kalanlar için örnek kullanımlarla LLM'den codemod istenir. LLM "otomatik
+   düzeltilemez" de diyebilir; bu cevap da saklanır. Kod çalıştırılmadan önce denetlenir (izinli
+   import'lar, `eval`/`open`/`getattr`/dunder yasak), örnek dosyalarda denenir ve hata verirse
+   hata mesajıyla bir kez daha istenir.
+
+Codemod'lar ayrı ve kısıtlı bir süreçte çalışır (`python -I`, boş ortam değişkenleri, geçici
+klasör, CPU/bellek sınırı, dosya yazma ve süreç açma yasak) ve sadece hedef kullanımların bulunduğu
+deyimleri ve import bölümünü değiştirebilir; dışına taşan değişiklik reddedilir. Olası
+kullanımlar ve davranış değişiklikleri düzeltilmez (risk raporuna kalır).
 
 ## Klasör yapısı
 

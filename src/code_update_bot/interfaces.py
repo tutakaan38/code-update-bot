@@ -66,8 +66,14 @@ class ImpactAnalyzer(ABC):
 
 class CodemodGenerator(ABC):
     @abstractmethod
-    def generate_and_apply(self, project: Path, usages: list[Usage]) -> list[Fix]:
-        """Codemod üretir, uygular ve yapılan düzeltmeleri döner."""
+    def generate_and_apply(self, project: Path, usages: list[Usage], *, llm=None,
+                           refresh: bool = False, progress=None) -> list[Fix]:
+        """Her değişiklik için codemod üretir (veya önbellekten alır), kullanımlara uygular ve
+        düzeltmeleri diff olarak döner. Proje dosyalarına YAZMAZ.
+
+        llm: LLM istemcisi döndüren fonksiyon (gerektiğinde çağrılır) ya da None (sadece hazır
+        şablonlar). refresh: önbelleği yok say, yeniden üret.
+        """
 
 
 class Verifier(ABC):
