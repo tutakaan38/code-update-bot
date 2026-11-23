@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from code_update_bot.ecosystems.python.api_diff import (
+    CACHE_SCHEMA,
     PythonApiDiffer,
     download_command,
     import_names,
@@ -187,7 +188,7 @@ def test_her_surum_bir_kez_indirilir_ve_sonuc_onbellekten_gelir(differ, calls, t
 
     cached = tmp_path / "onbellek" / "diffs" / "kutuphane-1.0-2.0.json"
     data = json.loads(cached.read_text(encoding="utf-8"))
-    assert data["schema"] == 1 and len(data["changes"]) == len(first)
+    assert data["schema"] == CACHE_SCHEMA and len(data["changes"]) == len(first)
 
     second = differ.diff("kutuphane", "1.0", "2.0")
     assert len(calls) == 2  # tekrar indirilmedi
@@ -246,3 +247,76 @@ def test_cozucu_kisa_sembolu_tam_yola_cevirir(differ):
     assert resolver.old("yok_boyle_bir_sey") is None
     assert resolver.new("Model.model_dump") == "kutuphane.Model.model_dump"
     assert resolver.new("silinecek") is None  # yeni sürümde yok
+
+
+# --- Cumartesi: benchmark ölçümünde bulunan eksikler ------------------------------------
+
+V1_EK = {
+    "ek/__init__.py": GUARD + '''
+from .model import Model
+from .alt import fonk
+
+def __go(lcls):
+    global __all__
+    __all__ = sorted(k for k in lcls if not k.startswith("_"))  # SQLAlchemy 1.4 gibi dinamik
+
+__go(locals())
+''',
+    "ek/model.py": GUARD + '''
+class Model:
+    __fields__ = {}
+
+    def ayar(self, ad=None, tekrar=None, gorunum=True):
+        pass
+''',
+    "ek/alt.py": GUARD + "def fonk():\n    pass\n",
+}
+V2_EK = {
+    "ek/__init__.py": GUARD + "from .model import Model\nfrom .alt import fonk\n",
+    "ek/model.py": GUARD + '''
+import typing_extensions
+
+class _Unset:
+    pass
+
+class Model:
+    @property
+    @typing_extensions.deprecated("The `__fields__` attribute is deprecated, use `model_fields` instead.")
+    def __fields__(self):
+        return self.model_fields
+
+    @property
+    def model_fields(self):
+        return {}
+
+    def ayar(self, ad=_Unset, tekrar=None, gorunum=_Unset):
+        pass
+''',
+    "ek/alt.py": GUARD + "def fonk():\n    pass\n",
+}
+
+
+@pytest.fixture
+def ek_changes(tmp_path):
+    sources = {"1.0": build(tmp_path / "e1", V1_EK), "2.0": build(tmp_path / "e2", V2_EK)}
+
+    def fake_download(distribution, version, target):
+        shutil.copytree(sources[version], target)
+
+    return PythonApiDiffer(cache=tmp_path / "c", downloader=fake_download).diff("ek", "1.0", "2.0")
+
+
+def test_property_uzerindeki_deprecated_bulunur(ek_changes):
+    """griffe @property metodlarının dekoratörlerini atıyor; kaynaktan okunmalı."""
+    [change] = find(ek_changes, "ek.model.Model.__fields__", ChangeKind.DEPRECATED)
+    assert change.new_symbol == "ek.model.Model.model_fields"
+
+
+def test_dinamik_all_listesinin_kaldirilmasi(ek_changes):
+    assert find(ek_changes, "ek.__all__", ChangeKind.REMOVED)
+
+
+def test_isaret_degeri_degisikligi_gurultu_sayilmaz(ek_changes):
+    behavior = [c.description for c in find(ek_changes, "ek.model.Model.ayar", ChangeKind.BEHAVIOR)]
+    # None -> _Unset ve True -> _Unset: "verilmedi" anlamı değişmedi
+    assert behavior == []

@@ -122,7 +122,7 @@ def test_analyze_komutu_rapor(tmp_path, monkeypatch, capsys):
     assert code == 0
     out = capsys.readouterr().out
     assert "1 dosyada 1 kullanım (1 kesin, 0 olası)" in out
-    assert "app/m.py" in out and "7:12" in out and "return u.dict()" in out
+    assert "app/m.py" in out and "7:14" in out and "return u.dict()" in out  # sütun: metodun adı
     assert "pydantic.BaseModel.dict => pydantic.BaseModel.model_dump  (çağrı)" in out
 
 

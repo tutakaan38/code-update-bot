@@ -64,10 +64,19 @@ def project_files(project: Path) -> list[Path]:
     return files
 
 
-def module_name(relative: Path) -> str:
-    """'src/app/models.py' -> 'app.models', 'app/__init__.py' -> 'app'."""
+def module_name(relative: Path, project: Path | None = None) -> str:
+    """'src/app/models.py' -> 'app.models', 'app/__init__.py' -> 'app'.
+
+    project verilirse Python'un kendi kuralı uygulanır: dosyanın klasöründen yukarı doğru
+    __init__.py içeren klasörler pakettir, ilk __init__.py'siz klasör kaynak köküdür.
+    'examples/flaskr/flaskr/auth/models.py' -> 'flaskr.auth.models' (examples/flaskr/ kök)."""
     parts = list(relative.with_suffix("").parts)
-    if parts and parts[0] == "src":
+    if project is not None:
+        root = len(parts) - 1  # dosyanın bulunduğu klasör
+        while root > 0 and (project.joinpath(*parts[:root]) / "__init__.py").exists():
+            root -= 1
+        parts = parts[root:]
+    elif parts and parts[0] == "src":
         parts = parts[1:]
     if parts and parts[-1] == "__init__":
         parts = parts[:-1]
@@ -110,7 +119,7 @@ SIGNATURE_VIAS = {"call", "decorator", "override"}
 # (ör. docstring değişti) kullanıcı kodunu etkilemez
 GENERIC_DUNDERS = {
     "__doc__", "__module__", "__dict__", "__annotations__", "__slots__", "__qualname__",
-    "__name__", "__weakref__", "__class__", "__all__", "__version__", "__file__",
+    "__name__", "__weakref__", "__class__", "__version__", "__file__",
 }
 
 
@@ -140,7 +149,7 @@ class ChangeIndex:
         for change in changes:
             if change.symbol.rpartition(".")[2] in GENERIC_DUNDERS:
                 continue
-            keys = self._change_keys(change.symbol)
+            keys = self._change_keys(change)
             if not keys:
                 self.unmapped += 1
                 continue
@@ -178,9 +187,17 @@ class ChangeIndex:
         canonical = self.canonical(name)
         return [name] if canonical in (None, name) else [name, canonical]
 
-    def _change_keys(self, symbol: str) -> list[str]:
+    def _change_keys(self, change_or_symbol) -> list[str]:
+        change = change_or_symbol if isinstance(change_or_symbol, Change) else None
+        symbol = change.symbol if change else change_or_symbol
         if self.is_library(symbol):
-            return self.keys(symbol)
+            keys = self.keys(symbol)
+            if change is not None and change.kind in PREFIX_KINDS and len(keys) > 1:
+                # Silinen/taşınan bir TAKMA AD yolu (sqlalchemy.orm.query.aliased): nesnenin
+                # kendisi (sqlalchemy.orm.util.aliased) yerinde duruyor; sadece bu yolu
+                # kullananlar etkilenir.
+                return [symbol]
+            return keys
         # Sürüm notundan gelen, kök içermeyen sembol ('BaseModel.dict'): çözülebiliyorsa al
         found = self.resolver.old(symbol) if self.resolver else None
         return list(dict.fromkeys(found)) if found else []
@@ -403,6 +420,8 @@ class TypeRef:
 
     project: str | None = None  # projedeki sınıf: 'app.models.User'
     library: str | None = None  # kütüphane sınıfı: 'sqlalchemy.orm.Session'
+    # 'for m in sqlalchemy, sqlalchemy.orm:' -> m bu kütüphane nesnelerinden biri
+    others: tuple[str, ...] = ()
 
 
 OTHER = TypeRef()
@@ -447,7 +466,9 @@ class UsageFinder(cst.CSTVisitor):
              certain: bool = True) -> Usage | None:
         if not is_relevant(change, via):
             return None
-        line, column = self._position(node)
+        # x.y.z için konum 'z'nin kendisi: çok satırlı zincirlerde (query.outerjoin(...)
+        # \n .options(...)) kullanım zincirin başladığı satıra değil metodun satırına yazılır
+        line, column = self._position(node.attr if isinstance(node, cst.Attribute) else node)
         key = (line, column, change.symbol)
         old = self.found.get(key)
         if old is not None and (old.certain or not certain):
@@ -523,7 +544,7 @@ class UsageFinder(cst.CSTVisitor):
         if ref is None:
             return None
         if ref.library:
-            return [ref.library]
+            return [ref.library, *ref.others]
         if ref.project:
             if self.hierarchy.defines(ref.project, attribute):
                 return []  # proje bu üyeyi kendisi tanımlıyor (ör. mixin'deki parse_raw)
@@ -570,8 +591,18 @@ class UsageFinder(cst.CSTVisitor):
     def _leave_compound(self, node: cst.CSTNode) -> None:
         self.statements.pop()
 
-    visit_If = visit_While = visit_For = visit_With = visit_Try = _enter_compound
+    visit_If = visit_While = visit_With = visit_Try = _enter_compound
     leave_If = leave_While = leave_For = leave_With = leave_Try = _leave_compound
+
+    def visit_For(self, node: cst.For) -> None:
+        self._enter_compound(node)
+        # for m in (sqlalchemy, sqlalchemy.orm): -> m'nin tipi bu kütüphane nesneleri
+        if isinstance(node.target, cst.Name) and isinstance(node.iter, (cst.Tuple, cst.List)):
+            refs = [self._class_ref(e.value) for e in node.iter.elements]
+            libraries = [r.library for r in refs if r is not None and r.library]
+            if refs and len(libraries) == len(refs):
+                self.scopes[-1][node.target.value] = TypeRef(library=libraries[0],
+                                                             others=tuple(libraries[1:]))
 
     def _direct_member(self) -> bool:
         """Şu an bir sınıfın gövdesinde miyiz (metodun içinde değil)?"""
@@ -628,8 +659,12 @@ class UsageFinder(cst.CSTVisitor):
                     self._check_override(target.target)
         if len(node.targets) == 1 and isinstance(node.targets[0].target, cst.Name):
             value = node.value
-            ref = self._class_ref(value.func) if isinstance(value, cst.Call) else \
-                self._class_ref(value)
+            if isinstance(value, LITERALS):
+                ref = OTHER  # options = {} -> options.update(...) bir sözlük metodu
+            elif isinstance(value, cst.Call):
+                ref = self._class_ref(value.func)
+            else:
+                ref = self._class_ref(value)
             self.scopes[-1][node.targets[0].target.value] = ref
 
     def visit_AnnAssign(self, node: cst.AnnAssign) -> None:
@@ -773,7 +808,7 @@ def _read(project: Path, path: Path) -> FileInfo:
         wrapper = MetadataWrapper(cst.parse_module(text))
     except cst.ParserSyntaxError:
         wrapper = None  # Python 2 kodu veya bozuk dosya
-    return FileInfo(path, relative.as_posix(), module_name(relative),
+    return FileInfo(path, relative.as_posix(), module_name(relative, project),
                     relative.name == "__init__.py", wrapper, text.splitlines() or [""])
 
 

@@ -1,0 +1,463 @@
+{
+ "project": "flask-sqlalchemy",
+ "library": "sqlalchemy",
+ "from": "1.4.52",
+ "to": "2.0.25",
+ "method": "Çalışma anı: testler SQLAlchemy 2.0.25 ile çalıştırıldı, her hatanın projedeki en içteki satırı alındı; ilk kırılma geçici bir kopyada düzeltilip tekrar çalıştırıldı (3 tur: __all__, relation, get_bind). Ayrıca SQLALCHEMY_WARN_20=1 ile 1.4 uyarıları. Elle: 2.0 geçiş rehberindeki kalıplar için grep (Query.get, ext.declarative, mapped_table, autocommit, execute...) ve botun bulduğu her satır. Query'nin kendisi 2.0'da 'legacy' ama deprecated değil; sayılmadı.",
+ "items": [
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 31,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "-> sqlalchemy.orm.declarative_base",
+   "source": "manual"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 112,
+   "api": "sqlalchemy.__all__",
+   "kind": "removed",
+   "note": "2.0'da ilk kırılan satır",
+   "source": "runtime"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 118,
+   "api": "sqlalchemy.orm.relation",
+   "kind": "removed",
+   "note": "obj.relation dinamik olarak eklenmiş; 2.0'da yok",
+   "source": "runtime"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 198,
+   "api": "Mapper.mapped_table",
+   "kind": "removed",
+   "note": "-> persist_selectable (except dalı)",
+   "source": "manual"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 205,
+   "api": "Session.get_bind",
+   "kind": "signature",
+   "note": "clause artık sadece isimle verilebilir",
+   "source": "runtime"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 460,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "tests/test_model_class.py",
+   "line": 4,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "tests/test_model_class.py",
+   "line": 27,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "tests/test_model_class.py",
+   "line": 70,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "examples/flaskr/flaskr/auth/views.py",
+   "line": 36,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "User.query.get(...)",
+   "source": "manual"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 30,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 62,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 78,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  }
+ ],
+ "reviewed": [
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 172,
+   "label": "U",
+   "reason": "Session.__init__ ezmesi: imza farkı bu kodu bozmuyor"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 182,
+   "label": "U",
+   "reason": "Session.__init__ isimli argümanlarla çağrılıyor"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 187,
+   "label": "U",
+   "reason": "get_bind ezmesi; 2.0 onu clause= ile çağırıyor"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 823,
+   "label": "U",
+   "reason": "declarative_base isimli argümanlarla"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 39,
+   "label": "U",
+   "reason": "MetaData.reflect(bind=...) isimli argüman"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 44,
+   "label": "U",
+   "reason": "MetaData.reflect(bind=...) isimli argüman"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 49,
+   "label": "U",
+   "reason": "MetaData.reflect(bind=...) isimli argüman"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 80,
+   "label": "U",
+   "reason": "MetaData.reflect(bind=...) isimli argüman"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 63,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 146,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 252,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 262,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 263,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 272,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 563,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 579,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 615,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 618,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 856,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 857,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 858,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 859,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 860,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 861,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 862,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 863,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 864,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 865,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 866,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 869,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 933,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 937,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 938,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 940,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 1011,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 1052,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 1062,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/__init__.py",
+   "line": 1074,
+   "label": "N",
+   "reason": "dict/str metodu (app.config, options, d...)"
+  },
+  {
+   "file": "flask_sqlalchemy/model.py",
+   "line": 26,
+   "label": "N",
+   "reason": "dict metodu"
+  },
+  {
+   "file": "flask_sqlalchemy/model.py",
+   "line": 40,
+   "label": "N",
+   "reason": "dict metodu"
+  },
+  {
+   "file": "flask_sqlalchemy/model.py",
+   "line": 117,
+   "label": "N",
+   "reason": "dict metodu"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 22,
+   "label": "N",
+   "reason": "db.create_all(): flask_sqlalchemy.SQLAlchemy, MetaData değil"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 73,
+   "label": "N",
+   "reason": "db.create_all(): flask_sqlalchemy.SQLAlchemy, MetaData değil"
+  },
+  {
+   "file": "tests/test_model_class.py",
+   "line": 43,
+   "label": "N",
+   "reason": "db.create_all(): flask_sqlalchemy.SQLAlchemy, MetaData değil"
+  },
+  {
+   "file": "tests/test_sessions.py",
+   "line": 11,
+   "label": "N",
+   "reason": "db.create_all(): flask_sqlalchemy.SQLAlchemy, MetaData değil"
+  },
+  {
+   "file": "tests/test_sessions.py",
+   "line": 48,
+   "label": "N",
+   "reason": "db.create_all(): flask_sqlalchemy.SQLAlchemy, MetaData değil"
+  },
+  {
+   "file": "tests/test_binds.py",
+   "line": 35,
+   "label": "N",
+   "reason": "dict.get"
+  },
+  {
+   "file": "examples/flaskr/flaskr/auth/views.py",
+   "line": 56,
+   "label": "N",
+   "reason": "Query.exists: değişmedi"
+  },
+  {
+   "file": "examples/flaskr/flaskr/auth/views.py",
+   "line": 57,
+   "label": "N",
+   "reason": "Query.scalar: değişmedi"
+  },
+  {
+   "file": "examples/flaskr/tests/conftest.py",
+   "line": 66,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_auth.py",
+   "line": 10,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_auth.py",
+   "line": 44,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_auth.py",
+   "line": 53,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 9,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 14,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 38,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 49,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  },
+  {
+   "file": "examples/flaskr/tests/test_blog.py",
+   "line": 58,
+   "label": "N",
+   "reason": "Flask test istemcisi client.get(...)"
+  }
+ ]
+}

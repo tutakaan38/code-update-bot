@@ -66,4 +66,6 @@ LLM cevapları önbelleğe yazılır; aynı metin ikinci kez ücretlendirilmez.
 ```bash
 uv run pytest
 uv run ruff check
+uv run python benchmarks/run.py       # benchmark projelerini indir, kur, testlerini çalıştır
+uv run python benchmarks/measure.py   # etki analizinin doğruluğu (ayrıntılar: benchmarks/README.md)
 ```

@@ -1,0 +1,392 @@
+{
+ "project": "pydantic-yaml",
+ "library": "pydantic",
+ "from": "1.10.13",
+ "to": "2.5.3",
+ "method": "Elle: botun bulduğu her satır + pydantic v1 kalıpları için grep (__get_validators__, __fields__, Config, parse_*, json, dict, validator...) tek tek incelendi; çalışma anında ilk kırılan satır (mixin.py:18) doğrulandı. Upstream v1.0.0 projeyi baştan yazdığı için kullanılmadı. MyModel.parse_raw(...) gibi çağrılar projenin KENDİ mixin metodunu çağırdığı için listede yok.",
+ "items": [
+  {
+   "file": "src/pydantic_yaml/ext/semver.py",
+   "line": 61,
+   "api": "__get_validators__ (özel tip protokolü)",
+   "kind": "removed",
+   "note": "v2 bu kancayı çağırmıyor; __get_pydantic_core_schema__ gerekli",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/ext/semver.py",
+   "line": 68,
+   "api": "pydantic.errors.NotNoneError",
+   "kind": "removed",
+   "note": "errors modülündeki hata sınıfları kaldırıldı",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/ext/semver.py",
+   "line": 70,
+   "api": "pydantic.errors.NotNoneError",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/ext/versioned_model.py",
+   "line": 4,
+   "api": "pydantic.validator",
+   "kind": "deprecated",
+   "note": "-> field_validator",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/ext/versioned_model.py",
+   "line": 87,
+   "api": "pydantic.BaseModel.__fields__",
+   "kind": "deprecated",
+   "note": "-> model_fields",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/ext/versioned_model.py",
+   "line": 101,
+   "api": "pydantic.validator",
+   "kind": "deprecated",
+   "note": "@validator(always=True) -> field_validator",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/ext/versioned_model.py",
+   "line": 107,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": "class Config -> model_config",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 18,
+   "api": "pydantic.parse",
+   "kind": "renamed",
+   "note": "pydantic.parse taşındı (deprecated.parse); v2'de import ANINDA kırılıyor",
+   "source": "runtime"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 19,
+   "api": "pydantic.main.ROOT_KEY / BaseConfig",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 20,
+   "api": "pydantic.error_wrappers",
+   "kind": "removed",
+   "note": "ErrorWrapper kaldırıldı",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 21,
+   "api": "pydantic.types.StrBytes",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 25,
+   "api": "pydantic.typing.DictStrAny",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 26,
+   "api": "pydantic.typing.AbstractSetIntStr",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 27,
+   "api": "pydantic.typing.MappingIntStrAny",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 35,
+   "api": "pydantic.parse.Protocol",
+   "kind": "renamed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 93,
+   "api": "BaseModel.__custom_root_type__",
+   "kind": "removed",
+   "note": "-> RootModel",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 94,
+   "api": "BaseModel.__config__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 101,
+   "api": "BaseModel.__config__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 111,
+   "api": "BaseModel.__config__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 152,
+   "api": "BaseModel.dict",
+   "kind": "deprecated",
+   "note": "-> model_dump",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 162,
+   "api": "BaseModel.__custom_root_type__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 163,
+   "api": "ROOT_KEY",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 169,
+   "api": "BaseModel.__config__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 182,
+   "api": "BaseModel.parse_raw (ezme)",
+   "kind": "deprecated",
+   "note": "mixin pydantic'in deprecated metodunu eziyor",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 184,
+   "api": "StrBytes",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 201,
+   "api": "BaseModel.__config__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 205,
+   "api": "pydantic.error_wrappers.ValidationError",
+   "kind": "removed",
+   "note": "import yolu kaldırıldı",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 208,
+   "api": "ValidationError([ErrorWrapper...])",
+   "kind": "removed",
+   "note": "v2'de ValidationError böyle oluşturulamaz",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 210,
+   "api": "pydantic.parse.load_str_bytes",
+   "kind": "renamed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 216,
+   "api": "BaseModel.__config__.json_loads",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 218,
+   "api": "BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "-> model_validate",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 223,
+   "api": "BaseModel.parse_file (ezme)",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 253,
+   "api": "pydantic.parse.load_file",
+   "kind": "renamed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 259,
+   "api": "BaseModel.__config__.json_loads",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 261,
+   "api": "BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 265,
+   "api": "BaseModel.__try_update_forward_refs__ (ezme)",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/mixin.py",
+   "line": 272,
+   "api": "BaseModel.__try_update_forward_refs__",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_advanced_yaml.py",
+   "line": 32,
+   "api": "BaseModel.Config",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_basic.py",
+   "line": 23,
+   "api": "BaseModel.json",
+   "kind": "deprecated",
+   "note": "-> model_dump_json",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_io.py",
+   "line": 42,
+   "api": "BaseModel.json",
+   "kind": "deprecated",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_resursive.py",
+   "line": 18,
+   "api": "BaseModel.update_forward_refs",
+   "kind": "deprecated",
+   "note": "-> model_rebuild",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_secret_types.py",
+   "line": 42,
+   "api": "BaseModel.Config",
+   "kind": "removed",
+   "note": "Config + json_encoders",
+   "source": "manual",
+   "end_line": 43
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_versioned.py",
+   "line": 27,
+   "api": "BaseModel.Config",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_versioned.py",
+   "line": 33,
+   "api": "BaseModel.Config",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_versioned.py",
+   "line": 47,
+   "api": "BaseModel.Config",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_versioned.py",
+   "line": 68,
+   "api": "BaseModel.Config",
+   "kind": "removed",
+   "note": "",
+   "source": "manual"
+  }
+ ],
+ "reviewed": [
+  {
+   "file": "src/pydantic_yaml/test/test_advanced_yaml.py",
+   "line": 29,
+   "label": "U",
+   "reason": "Field(alias=...): sadece işaret değeri değişti"
+  },
+  {
+   "file": "src/pydantic_yaml/test/test_advanced_yaml.py",
+   "line": 30,
+   "label": "U",
+   "reason": "aynı"
+  }
+ ]
+}

@@ -1,0 +1,768 @@
+{
+ "project": "sqlalchemy-mixins",
+ "library": "sqlalchemy",
+ "from": "1.4.52",
+ "to": "2.0.25",
+ "method": "Çalışma anı: testler SQLAlchemy 2.0.25 ile çalıştırıldı (22 başarısız test, 5 kırılan satır) ve 1.4 + SQLALCHEMY_WARN_20=1 uyarıları toplandı. Elle: 2.0 geçiş rehberi kalıpları için grep ve botun bulduğu her satır. Upstream v2.0.0 projenin kendi özelliklerini de yeniden tasarladığı için doğrudan kullanılmadı.",
+ "items": [
+  {
+   "file": "examples/activerecord.py",
+   "line": 6,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/activerecord.py",
+   "line": 17,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/all_features.py",
+   "line": 8,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/all_features.py",
+   "line": 11,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 6,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 17,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/repr.py",
+   "line": 4,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/repr.py",
+   "line": 9,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/serialize.py",
+   "line": 4,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/serialize.py",
+   "line": 9,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/smartquery.py",
+   "line": 7,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/smartquery.py",
+   "line": 20,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/timestamp.py",
+   "line": 7,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "examples/timestamp.py",
+   "line": 12,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/inspection.py",
+   "line": 2,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/inspection.py",
+   "line": 9,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 5,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 12,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 6,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 13,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_inspection.py",
+   "line": 5,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_inspection.py",
+   "line": 11,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_repr.py",
+   "line": 6,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_repr.py",
+   "line": 12,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_serialize.py",
+   "line": 5,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_serialize.py",
+   "line": 11,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_session.py",
+   "line": 5,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_session.py",
+   "line": 10,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_smartquery.py",
+   "line": 8,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_smartquery.py",
+   "line": 14,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_timestamp.py",
+   "line": 7,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "import",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_timestamp.py",
+   "line": 12,
+   "api": "sqlalchemy.ext.declarative.declarative_base",
+   "kind": "deprecated",
+   "note": "çağrı",
+   "source": "manual"
+  },
+  {
+   "file": "examples/activerecord.py",
+   "line": 57,
+   "api": "Session(autocommit=True)",
+   "kind": "removed",
+   "note": "sessionmaker(..., autocommit=True): 2.0'da yok",
+   "source": "manual"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 204,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 220,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/activerecord.py",
+   "line": 77,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 140,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 141,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 142,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 144,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 145,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 146,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 165,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 167,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 166,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 182,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 212,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 221,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 230,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 239,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 252,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 267,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 286,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 302,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 319,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 336,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 362,
+   "api": "Query.get",
+   "kind": "deprecated",
+   "note": "-> Session.get",
+   "source": "manual"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 63,
+   "api": "joinedload/subqueryload(<metin>)",
+   "kind": "behavior",
+   "note": "2.0: ilişki adı metin olarak verilemez (ArgumentError)",
+   "source": "runtime"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 65,
+   "api": "joinedload/subqueryload(<metin>)",
+   "kind": "behavior",
+   "note": "2.0: ilişki adı metin olarak verilemez (ArgumentError)",
+   "source": "runtime"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 115,
+   "api": "joinedload/subqueryload(<metin>)",
+   "kind": "behavior",
+   "note": "2.0: ilişki adı metin olarak verilemez (ArgumentError)",
+   "source": "runtime"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 134,
+   "api": "joinedload/subqueryload(<metin>)",
+   "kind": "behavior",
+   "note": "2.0: ilişki adı metin olarak verilemez (ArgumentError)",
+   "source": "runtime"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 168,
+   "api": "contains_eager(..., alias=)",
+   "kind": "removed",
+   "note": "alias parametresi ve metin yol kaldırıldı (sadece contains_eager ile ilgili bir kayıt bulunursa sayılır)",
+   "source": "runtime",
+   "symbols": [
+    "contains_eager"
+   ]
+  }
+ ],
+ "reviewed": [
+  {
+   "file": "examples/activerecord.py",
+   "line": 59,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/activerecord.py",
+   "line": 60,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/all_features.py",
+   "line": 58,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 64,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 65,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/repr.py",
+   "line": 39,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/serialize.py",
+   "line": 35,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/smartquery.py",
+   "line": 110,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/smartquery.py",
+   "line": 111,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "examples/timestamp.py",
+   "line": 31,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 68,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_activerecord.py",
+   "line": 69,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 58,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 59,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_inspection.py",
+   "line": 66,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_inspection.py",
+   "line": 97,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_repr.py",
+   "line": 64,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_repr.py",
+   "line": 65,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_serialize.py",
+   "line": 64,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_serialize.py",
+   "line": 94,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_session.py",
+   "line": 34,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_session.py",
+   "line": 61,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_smartquery.py",
+   "line": 106,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_smartquery.py",
+   "line": 107,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_timestamp.py",
+   "line": 39,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_timestamp.py",
+   "line": 46,
+   "label": "U",
+   "reason": "MetaData.create_all/drop_all(engine): konumsal bind hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 167,
+   "label": "U",
+   "reason": "Query.outerjoin(hedef, koşul): iki konumsal argüman hâlâ geçerli"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_eagerload.py",
+   "line": 157,
+   "label": "U",
+   "reason": "Session.connection() argümansız"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_smartquery.py",
+   "line": 735,
+   "label": "U",
+   "reason": "Session.connection() argümansız"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 11,
+   "label": "N",
+   "reason": "sqlalchemy.orm.aliased hâlâ var; kaldırılan sadece orm.query modülündeki takma ad"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 107,
+   "label": "N",
+   "reason": "aynı: aliased(...)"
+  },
+  {
+   "file": "sqlalchemy_mixins/tests/test_smartquery.py",
+   "line": 546,
+   "label": "N",
+   "reason": "sqlalchemy.not_ hâlâ var"
+  },
+  {
+   "file": "examples/eagerload.py",
+   "line": 248,
+   "label": "N",
+   "reason": "Query.options değişmedi"
+  },
+  {
+   "file": "sqlalchemy_mixins/activerecord.py",
+   "line": 49,
+   "label": "N",
+   "reason": "Session.delete değişmedi"
+  },
+  {
+   "file": "sqlalchemy_mixins/activerecord.py",
+   "line": 61,
+   "label": "N",
+   "reason": "projenin kendi delete() metodu"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 97,
+   "label": "N",
+   "reason": "Query.options değişmedi"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 116,
+   "label": "N",
+   "reason": "Query.options değişmedi"
+  },
+  {
+   "file": "sqlalchemy_mixins/eagerload.py",
+   "line": 135,
+   "label": "N",
+   "reason": "Query.options değişmedi"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 212,
+   "label": "N",
+   "reason": "Query.options değişmedi"
+  },
+  {
+   "file": "sqlalchemy_mixins/inspection.py",
+   "line": 62,
+   "label": "N",
+   "reason": "dict.keys"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 91,
+   "label": "N",
+   "reason": "list.append"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 197,
+   "label": "N",
+   "reason": "str.startswith"
+  },
+  {
+   "file": "sqlalchemy_mixins/smartquery.py",
+   "line": 386,
+   "label": "N",
+   "reason": "str.startswith"
+  }
+ ]
+}

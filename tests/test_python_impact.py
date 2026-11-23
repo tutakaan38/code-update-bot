@@ -318,8 +318,9 @@ def test_pyright_karari():
 def test_reveal_type_ile_sarma_ve_eslestirme(tmp_path):
     project = write(tmp_path / "p", {"m.py": "a = x.dict() + y.dict()\n"})
     dummy = change(ChangeKind.DEPRECATED, "pydantic.BaseModel.dict")
-    uncertain = [Usage("m.py", 1, 5, "", dummy, certain=False),
-                 Usage("m.py", 1, 16, "", dummy, certain=False)]
+    # kullanım konumu metodun adı: 'dict' 7. ve 18. sütunda
+    uncertain = [Usage("m.py", 1, 7, "", dummy, certain=False),
+                 Usage("m.py", 1, 18, "", dummy, certain=False)]
     work = tmp_path / "w"
     work.mkdir()
     wrapped = prepare_copy(project, uncertain, work)
@@ -335,8 +336,8 @@ def test_reveal_type_ile_sarma_ve_eslestirme(tmp_path):
          "range": {"start": {"line": 0, "character": 16}}},
     ]}
     types = revealed_types(report, work, wrapped)
-    assert types[("m.py", 1, 5, "dict")] == "Kullanici"
-    assert types[("m.py", 1, 16, "dict")] == "dict[str, int]"
+    assert types[("m.py", 1, 7, "dict")] == "Kullanici"
+    assert types[("m.py", 1, 18, "dict")] == "dict[str, int]"
 
 
 @pytest.mark.skipif(find_pyright() is None, reason="pyright kurulu değil")
@@ -421,3 +422,93 @@ def test_testleri_coverage_ile_calistirma(tmp_path):
     data = run_coverage(tmp_path, Path(sys.executable), [])
     assert 2 in data.files["kod.py"].executed  # 'return 1'
     assert 5 in data.files["kod.py"].missing  # 'return 2'
+
+
+# ---------------------------------------------------------------- Cumartesi: ölçümde bulunanlar
+
+
+def sa(kind, symbol):
+    return Change("SQLAlchemy", "1.4", "2.0", kind, symbol, None, "", "api_diff")
+
+
+def test_ic_ice_proje_koku(tmp_path):
+    """examples/flaskr/ kendi başına bir proje kökü: 'from flaskr.models import User'."""
+    write(tmp_path, {
+        "examples/flaskr/flaskr/__init__.py": "",
+        "examples/flaskr/flaskr/models.py": """
+            from sqlalchemy.orm import Query
+            class User(Query):
+                pass
+        """,
+        "examples/flaskr/tests/test_x.py": """
+            from flaskr.models import User
+            User.get(1)
+        """,
+    })
+    assert module_name(Path("examples/flaskr/flaskr/models.py"), tmp_path) == "flaskr.models"
+    assert module_name(Path("examples/flaskr/tests/test_x.py"), tmp_path) == "test_x"
+    found = PythonImpactAnalyzer().find_usages(
+        tmp_path, [sa(ChangeKind.DEPRECATED, "sqlalchemy.orm.Query.get")])
+    assert [(u.file, u.certain) for u in found] == [("examples/flaskr/tests/test_x.py", True)]
+
+
+def test_degismez_deger_atanan_degisken_kutuphane_sayilmaz(tmp_path):
+    write(tmp_path, {"m.py": """
+        import sqlalchemy
+        def f():
+            secenekler = {}
+            secenekler.update(a=1)
+    """})
+    found = PythonImpactAnalyzer().find_usages(
+        tmp_path, [sa(ChangeKind.REMOVED, "sqlalchemy.orm.identity.IdentityMap.update")])
+    assert found == []
+
+
+def test_cok_satirli_zincirde_satir_metodun_satiri(tmp_path):
+    write(tmp_path, {"m.py": """
+        from sqlalchemy.orm import Query
+        def f(q: Query):
+            return q.filter(1) \\
+                .options(2)
+    """})
+    [usage] = PythonImpactAnalyzer().find_usages(
+        tmp_path, [sa(ChangeKind.DEPRECATED, "sqlalchemy.orm.Query.options")])
+    assert (usage.line, usage.column) == (4, 10)  # '.options' satırı ve sütunu
+
+
+def test_takma_ad_yolunun_kaldirilmasi_asil_nesneyi_etkilemez(tmp_path):
+    """sqlalchemy.orm.query.aliased (takma ad) kalktı ama sqlalchemy.orm.aliased duruyor."""
+
+    class Resolver:
+        def old(self, symbol):
+            table = {"sqlalchemy.orm.aliased": "sqlalchemy.orm.util.aliased",
+                     "sqlalchemy.orm.query.aliased": "sqlalchemy.orm.util.aliased"}
+            return (symbol, table[symbol]) if symbol in table else None
+
+        def new(self, symbol):
+            return None
+
+    write(tmp_path, {"m.py": """
+        from sqlalchemy.orm import aliased
+        from sqlalchemy.orm.query import aliased as eski
+        aliased(1), eski(2)
+    """})
+    found = PythonImpactAnalyzer().find_usages(
+        tmp_path, [sa(ChangeKind.REMOVED, "sqlalchemy.orm.query.aliased")], resolver=Resolver())
+    assert {u.line for u in found} == {2, 3}  # sadece eski yolu kullanan import ve çağrı
+    assert all("eski" in u.snippet or "query" in u.snippet for u in found)
+
+
+def test_modul_donen_dongu_degiskeni(tmp_path):
+    """flask-sqlalchemy: for module in sqlalchemy, sqlalchemy.orm: module.__all__"""
+    write(tmp_path, {"m.py": """
+        import sqlalchemy
+        import sqlalchemy.orm
+        def f():
+            for module in sqlalchemy, sqlalchemy.orm:
+                for key in module.__all__:
+                    pass
+    """})
+    found = PythonImpactAnalyzer().find_usages(
+        tmp_path, [sa(ChangeKind.REMOVED, "sqlalchemy.__all__")])
+    assert [(u.line, u.certain, u.via) for u in found] == [(5, True, "attribute")]

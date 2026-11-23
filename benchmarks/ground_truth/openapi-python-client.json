@@ -1,0 +1,2144 @@
+{
+ "project": "openapi-python-client",
+ "library": "pydantic",
+ "from": "1.10.11",
+ "to": "2.5.3",
+ "method": "Upstream v0.15.1 (neredeyse sadece pydantic 2 geçişi) ile v0.15.0 arasındaki fark. Üretilmiş kod (golden-record, integration-tests) ve 'class Config' bloklarının kapanış '}' satırları hariç. .construct( satırları tek tek, diğer parçalar aralık olarak (end_line) sayılır. Çalışma anında ilk kırılan satır: header.py:21 Field(const=True).",
+ "items": [
+  {
+   "file": "openapi_python_client/config.py",
+   "line": 27,
+   "end_line": 29,
+   "api": "pydantic.BaseModel (Optional alan)",
+   "kind": "behavior",
+   "note": "v2'de varsayılansız Optional alan zorunlu oldu; '= None' eklendi",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/parser/openapi.py",
+   "line": 562,
+   "end_line": null,
+   "api": "pydantic.BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "openapi = oai.OpenAPI.parse_obj(data)",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/parser/properties/model_property.py",
+   "line": 292,
+   "end_line": null,
+   "api": "pydantic.BaseModel.dict",
+   "kind": "deprecated",
+   "note": "if isinstance(schema_additional, oai.Schema) and not any(schema_additional.dict().values()):",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/components.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/components.py",
+   "line": 28,
+   "end_line": null,
+   "api": "pydantic Union doğrulaması",
+   "kind": "behavior",
+   "note": "v2 'smart union': Union sırası değişti",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/components.py",
+   "line": 37,
+   "end_line": 40,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/contact.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/contact.py",
+   "line": 17,
+   "end_line": 20,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/discriminator.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/discriminator.py",
+   "line": 23,
+   "end_line": 26,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/encoding.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/encoding.py",
+   "line": 26,
+   "end_line": 29,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/example.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/example.py",
+   "line": 18,
+   "end_line": 21,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/external_documentation.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/external_documentation.py",
+   "line": 15,
+   "end_line": 18,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {\"examples\": [{\"descr",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/header.py",
+   "line": 1,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import Extra, Field",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/header.py",
+   "line": 21,
+   "end_line": 27,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": "name = Field(default=\"\", const=True) / param_in = Field(default=ParameterLocation.HEADER, const=True, alias=\"in\") /  / c",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/info.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/info.py",
+   "line": 26,
+   "end_line": 29,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/license.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/license.py",
+   "line": 16,
+   "end_line": 19,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {\"examples\": [{\"name\"",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/link.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/link.py",
+   "line": 32,
+   "end_line": 35,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/media_type.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra, Field",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/media_type.py",
+   "line": 23,
+   "end_line": 27,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / allow_population_by_field_name = Tru",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/oauth_flow.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/oauth_flow.py",
+   "line": 19,
+   "end_line": 22,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/oauth_flows.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/oauth_flows.py",
+   "line": 21,
+   "end_line": 23,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/open_api.py",
+   "line": 4,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/open_api.py",
+   "line": 30,
+   "end_line": null,
+   "api": "pydantic ileri referans (metin tip)",
+   "kind": "behavior",
+   "note": "metin tip ipucu kaldırıldı, model_rebuild eklendi",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/open_api.py",
+   "line": 32,
+   "end_line": 33,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": "class Config / Extra.allow -> model_config = ConfigDict(extra='allow')",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/operation.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/operation.py",
+   "line": 39,
+   "end_line": 42,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/operation.py",
+   "line": 88,
+   "end_line": null,
+   "api": "pydantic.BaseModel.update_forward_refs",
+   "kind": "deprecated",
+   "note": "Operation.update_forward_refs()",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/parameter.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra, Field",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/parameter.py",
+   "line": 37,
+   "end_line": 41,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / allow_population_by_field_name = Tru",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/path_item.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra, Field",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/path_item.py",
+   "line": 35,
+   "end_line": 39,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / allow_population_by_field_name = Tru",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/path_item.py",
+   "line": 77,
+   "end_line": null,
+   "api": "pydantic.BaseModel.update_forward_refs",
+   "kind": "deprecated",
+   "note": "PathItem.update_forward_refs()",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/reference.py",
+   "line": 1,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra, Field",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/reference.py",
+   "line": 20,
+   "end_line": 24,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / allow_population_by_field_name = Tru",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/request_body.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/request_body.py",
+   "line": 19,
+   "end_line": 22,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/response.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/response.py",
+   "line": 25,
+   "end_line": 28,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/schema.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra, Field, StrictInt, StrictStr",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/schema.py",
+   "line": 37,
+   "end_line": 38,
+   "api": "pydantic.Field(min_items)",
+   "kind": "renamed",
+   "note": "required: Optional[List[str]] = Field(default=None, min_items=1) / enum: Union[None, List[Optional[StrictInt]], List[Opt",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/schema.py",
+   "line": 58,
+   "end_line": 62,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / allow_population_by_field_name = Tru",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/schema.py",
+   "line": 145,
+   "end_line": null,
+   "api": "pydantic.BaseModel.update_forward_refs",
+   "kind": "deprecated",
+   "note": "Schema.update_forward_refs()",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/security_scheme.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra, Field",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/security_scheme.py",
+   "line": 25,
+   "end_line": null,
+   "api": "pydantic.Field (Optional alan)",
+   "kind": "behavior",
+   "note": "Field(alias=...) -> Field(default=None, alias=...): Optional zorunlu oldu",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/security_scheme.py",
+   "line": 30,
+   "end_line": 34,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / allow_population_by_field_name = Tru",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/server.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/server.py",
+   "line": 19,
+   "end_line": 22,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/server_variable.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/server_variable.py",
+   "line": 17,
+   "end_line": 19,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/tag.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/tag.py",
+   "line": 21,
+   "end_line": 24,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {\"examples\": [{\"name\"",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/xml.py",
+   "line": 3,
+   "end_line": null,
+   "api": "pydantic.Extra",
+   "kind": "deprecated",
+   "note": "from pydantic import BaseModel, Extra",
+   "source": "upstream"
+  },
+  {
+   "file": "openapi_python_client/schema/openapi_schema_pydantic/xml.py",
+   "line": 24,
+   "end_line": 27,
+   "api": "pydantic.BaseModel.Config",
+   "kind": "removed",
+   "note": " / class Config:  # pylint: disable=missing-class-docstring / extra = Extra.allow / schema_extra = {",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/conftest.py",
+   "line": 39,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test___init__.py",
+   "line": 10,
+   "end_line": null,
+   "api": "pydantic.BaseModel.schema",
+   "kind": "deprecated",
+   "note": "Config.schema() -> model_json_schema()",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_config.py",
+   "line": 45,
+   "end_line": 46,
+   "api": "pydantic.BaseModel.__eq__",
+   "kind": "behavior",
+   "note": "model artık dict'e eşit değil -> .model_dump()",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 33,
+   "end_line": null,
+   "api": "pydantic.BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "mock: OpenAPI.parse_obj -> model_validate",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 42,
+   "end_line": null,
+   "api": "pydantic.BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "mock: OpenAPI.parse_obj -> model_validate",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 83,
+   "end_line": 94,
+   "api": "pydantic.ValidationError (mesaj biçimi)",
+   "kind": "behavior",
+   "note": "hata mesajı metni değişti",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 108,
+   "end_line": 120,
+   "api": "pydantic.ValidationError (mesaj biçimi)",
+   "kind": "behavior",
+   "note": "hata mesajı metni değişti",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 142,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 143,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 144,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 166,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 184,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 185,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 216,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 217,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 241,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 263,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 278,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 292,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 309,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 330,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 334,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 335,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 336,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 366,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 416,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 557,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 569,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 574,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 602,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 609,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 621,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 624,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 632,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 670,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 672,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 675,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 678,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 679,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 680,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 716,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 718,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 721,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 722,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 725,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 726,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 742,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 744,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 759,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 761,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 766,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 782,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 784,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 800,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 802,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 805,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 808,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 811,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 814,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 817,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 831,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 833,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 836,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 839,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 842,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 845,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 848,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 851,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 854,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 877,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 878,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 880,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 903,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 904,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 906,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 907,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 915,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 979,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1014,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1055,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1113,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1158,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1246,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1247,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1248,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1250,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1251,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1319,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1321,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1322,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1325,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1327,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1328,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1331,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1348,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1349,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1350,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1352,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1353,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1417,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1418,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1419,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1421,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 1422,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 489,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 517,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 543,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 570,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 593,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 616,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 636,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 656,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 685,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 809,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 839,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 840,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 887,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1011,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1030,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1045,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1062,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1077,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1094,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1108,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1121,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1135,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1158,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1185,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1247,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1401,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1427,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_init.py",
+   "line": 1498,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 84,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 88,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 104,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 128,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 132,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 186,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 248,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 292,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 296,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 343,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 344,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 367,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 379,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 390,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 400,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 411,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 426,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 441,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 442,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 463,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 464,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 486,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 487,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 511,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 512,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 532,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 533,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 553,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 554,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 580,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 581,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 607,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 608,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 634,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 635,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 665,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 666,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 701,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 703,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 706,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_model_property.py",
+   "line": 707,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 51,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 79,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 91,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 97,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 99,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 100,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 110,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 117,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 128,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 132,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_properties/test_schemas.py",
+   "line": 149,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 15,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 39,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 60,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 71,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 93,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 94,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 113,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_parser/test_responses.py",
+   "line": 114,
+   "api": "pydantic.BaseModel.construct",
+   "kind": "deprecated",
+   "note": "construct -> model_construct",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_schema/test_open_api.py",
+   "line": 13,
+   "end_line": null,
+   "api": "pydantic.BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "OpenAPI.parse_obj(data)",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_schema/test_open_api.py",
+   "line": 16,
+   "end_line": null,
+   "api": "pydantic.BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "OpenAPI.parse_obj(data)",
+   "source": "upstream"
+  },
+  {
+   "file": "tests/test_schema/test_open_api.py",
+   "line": 33,
+   "end_line": null,
+   "api": "pydantic.BaseModel.parse_obj",
+   "kind": "deprecated",
+   "note": "open_api = OpenAPI.parse_obj(data)",
+   "source": "upstream"
+  }
+ ],
+ "reviewed": [
+  {
+   "file": "tests/test_parser/test_openapi.py",
+   "line": 55,
+   "label": "N",
+   "reason": "openapi.info.title: pydantic BaseConfig.title değil"
+  }
+ ]
+}

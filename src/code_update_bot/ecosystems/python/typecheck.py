@@ -64,7 +64,7 @@ class RevealWrapper(cst.CSTTransformer):
 
     def leave_Attribute(self, original_node: cst.Attribute,
                         updated_node: cst.Attribute) -> cst.Attribute:
-        start = self.get_metadata(PositionProvider, original_node).start
+        start = self.get_metadata(PositionProvider, original_node.attr).start  # bkz. impact._add
         key = (start.line, start.column + 1, original_node.attr.value)
         if key not in self.targets:
             return updated_node

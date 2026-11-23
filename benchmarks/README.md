@@ -53,3 +53,56 @@ uv run python benchmarks/run.py --fresh
 İlk çalıştırma projeleri indirip kurduğu için birkaç dakika sürebilir; sonrakiler hızlıdır. İndirilen projeler `benchmarks/repos/`, sanal ortamlar `benchmarks/.venvs/` altına gider ve repoya girmez.
 
 > Not: Betik, indirilen projelerin testlerini senin bilgisayarında çalıştırır. Hepsi tanınmış açık kaynak projeler ve sabit commit'lerden indiriliyor, ama yine de kendi kodun dışında kod çalıştırdığını bil.
+
+## Etki analizinin ölçümü (`measure.py`)
+
+Plan hedefi: **projedeki gerçek kullanım noktalarının en az %90'ı bulunsun.**
+
+```bash
+uv run python benchmarks/measure.py                      # hepsi
+uv run python benchmarks/measure.py --only flask-sqlalchemy --show-all
+uv run python benchmarks/measure.py --changes-dir notlar/  # --notes (LLM) çıktılarıyla
+```
+
+`--changes-dir` ile her proje için `diff ... --notes --output notlar/<proje>.json` ile üretilmiş
+değişiklik listeleri verilebilir; böylece sürüm notlarının (LLM) katkısı ayrıca ölçülür.
+
+### Doğru cevap listeleri (`ground_truth/<proje>.json`)
+
+Her madde "bu satır yükseltmeden etkileniyor: yeni sürümde kırılıyor ya da kullanımdan kalkmış
+bir API kullanıyor" demek. Listeler botun mantığından **bağımsız** kaynaklarla hazırlandı
+(her dosyanın `method` alanında ayrıntısı var):
+
+| Kaynak | Ne verir | Projeler |
+|---|---|---|
+| Çalışma anı (yeni sürüm) | Testler yeni kütüphaneyle çalıştırıldı; her hatanın projedeki en içteki satırı. İlk kırılma geçici bir kopyada düzeltilip tekrar çalıştırıldı. | hepsi (pydantic projelerinde import anında ilk kırılma) |
+| Çalışma anı (`SQLALCHEMY_WARN_20=1`) | SQLAlchemy 1.4'ün 2.0 uyarıları | SQLAlchemy projeleri |
+| Upstream | Geliştiricilerin geçiş sırasında değiştirdiği satırlar | openapi-python-client |
+| Elle | Resmi geçiş rehberlerindeki kalıplar için grep + botun her bulduğu satırın incelenmesi | hepsi |
+
+`reviewed` listesi, doğru cevapta olmayan bot satırlarının elle verilmiş etiketleri:
+**U** = doğru API ama bu satır etkilenmiyor (ör. imza "sadece isimle" oldu, çağrı zaten isimle),
+**N** = yanlış eşleşme (ör. `app.config.get()` bir sözlük çağrısı).
+
+### Sonuç (23 Kasım 2026)
+
+| Proje | Recall | Recall (API) | Precision | Precision (kesin) | Madde |
+|---|---|---|---|---|---|
+| pydantic-yaml | 97,8% | 97,8% | 100,0% | 100,0% | 45/46 |
+| openapi-python-client | 96,9% | 99,6% | 99,6% | 100,0% | 249/257 |
+| flask-sqlalchemy | 92,3% | 92,3% | 17,1% | 63,6% | 12/13 |
+| sqlalchemy-mixins | 90,3% | 96,6% | 57,0% | 89,8% | 56/62 |
+| **Toplam** | **95,8%** | **98,6%** | 79,2% | **97,6%** | 362/378 |
+
+- **Recall (API)**: davranış maddeleri hariç (koda bakarak bulunabilecek olanlar).
+- **Precision (kesin)**: botun "kesin" dediği satırlar. Hafta 2'de otomatik düzeltme sadece bunlara uygulanacak.
+- SQLAlchemy projelerinde **olası** kayıtların precision'ı düşük: `app.config.get()`, `d.clear()`,
+  `client.get()` gibi çağrılar SQLAlchemy metodlarıyla aynı isimde ve tip bilgisi yok.
+
+Kaçırılan 16 madde (sadece API diff ile; çoğu sürüm notlarında yazıyor, `--notes` ile ölçülmeli):
+
+| Tür | Sayı | Örnek |
+|---|---|---|
+| Davranış değişikliği | 11 | `Optional[str]` alanı v2'de zorunlu; `joinedload('metin')` 2.0'da hata; hata mesajı biçimi; model artık dict'e eşit değil |
+| `**kwargs` arkasındaki parametre | 3 | `sessionmaker(autocommit=True)`, `contains_eager(alias=...)`, `Field(min_items=...)` |
+| Protokol / dinamik kullanım | 2 | `__get_validators__` kancası; `obj.relation` (setattr ile eklenmiş) |

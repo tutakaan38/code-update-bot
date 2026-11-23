@@ -34,6 +34,7 @@ import tempfile
 import textwrap
 from collections import Counter
 from collections.abc import Callable, Iterator
+from functools import cache
 from importlib.metadata import version as installed_version
 from pathlib import Path
 
@@ -45,7 +46,7 @@ from ...interfaces import ApiDiffer
 from ...models import Change, ChangeKind
 
 # Önbellekteki JSON'un biçimi değişirse bu sayı artırılır; eski kayıtlar yok sayılır.
-CACHE_SCHEMA = 1
+CACHE_SCHEMA = 3  # 2: property deprecation'ları, işaret değerleri; 3: __all__ kaldırılması
 
 # Taşınma tespitinde aday sayılmayacak uyumluluk klasörleri.
 # (pydantic 2, v1 API'sinin tam bir kopyasını pydantic.v1 altında taşıyor; bunlar
@@ -203,12 +204,29 @@ def _text(value: object) -> str:
     return str(value)
 
 
+# "Verilmedi" anlamına gelen işaret değerleri: None -> _Unset, Undefined -> PydanticUndefined.
+# Varsayılan değerin biri yerine diğerinin gelmesi kullanıcı için bir şey değiştirmez.
+SENTINEL_RE = re.compile(r"^(None|_\w*|\w*(Unset|Undefined|Missing|NotSet|NoDefault|Sentinel)\w*)$",
+                         re.IGNORECASE)
+
+
+def is_sentinel_swap(breakage: griffe.Breakage) -> bool:
+    if breakage.kind != griffe.BreakageKind.PARAMETER_CHANGED_DEFAULT:
+        return False
+    old_value = str(breakage.old_value.default).strip()
+    new_value = str(breakage.new_value.default).strip()
+    # Yeni varsayılan bir işaret değeriyse (repr: True -> _Unset) asıl varsayılan başka yerde
+    # belirleniyor; imzadan bir değişiklik çıkarılamaz.
+    return new_value != "None" and bool(SENTINEL_RE.match(new_value)) and \
+        (bool(SENTINEL_RE.match(old_value)) or new_value.startswith("_"))
+
+
 def breaking_changes(old: griffe.Object, new: griffe.Object, package: str,
                      old_version: str, new_version: str) -> list[Change]:
     changes = []
     for breakage in griffe.find_breaking_changes(old, new):
         path = breakage.obj.path
-        if is_private(path):
+        if is_private(path) or is_sentinel_swap(breakage):
             continue
         changes.append(Change(
             package=package, old_version=old_version, new_version=new_version,
@@ -279,8 +297,7 @@ def deprecation_message(obj: griffe.Object) -> tuple[str, float] | None:
         (pydantic: validator). Bir 'if' içindeki çağrılar sayılmaz; onlar genelde sadece
         bir parametrenin kaldırıldığını haber verir (validator'daki allow_reuse gibi). Güven: 0.8
     """
-    for decorator in getattr(obj, "decorators", []):
-        text = str(decorator.value)
+    for text in _decorator_texts(obj):
         callee = text.split("(", 1)[0]  # "util.deprecated_20", "typing_extensions.deprecated"
         if re.search(r"param|signature", callee, re.IGNORECASE):
             continue
@@ -290,11 +307,41 @@ def deprecation_message(obj: griffe.Object) -> tuple[str, float] | None:
                 if not re.fullmatch(r"\d+(\.\d+)*", m.group(2))  # "2.0" gibi sürüm numaraları
             ]
             return " ".join(strings) or callee, 0.9
-    if obj.is_function:
+    if obj.is_function or _is_property(obj):
         message = _unconditional_deprecation_warning(obj)
         if message is not None:
             return message or "Çağrıldığında DeprecationWarning veriyor", 0.8
     return None
+
+
+def _is_property(obj: griffe.Object) -> bool:
+    return obj.is_attribute and "property" in obj.labels
+
+
+def _decorator_texts(obj: griffe.Object) -> list[str]:
+    """Nesnenin dekoratörleri metin olarak. griffe @property metodlarını öznitelik olarak
+    modeller ve dekoratörlerini atar (pydantic 2'deki @property @deprecated __fields__ gibi);
+    onlar için dekoratörler modülün kaynağından okunur."""
+    decorators = getattr(obj, "decorators", None)
+    if decorators:
+        return [str(d.value) for d in decorators]
+    if not _is_property(obj):
+        return []
+    for node in ast.walk(_module_ast(obj.filepath)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name == obj.name and node.lineno == obj.lineno:
+            return [ast.unparse(d) for d in node.decorator_list]
+    return []
+
+
+@cache
+def _module_ast(path: Path | list[Path] | None) -> ast.Module:
+    if not isinstance(path, Path):
+        return ast.Module(body=[], type_ignores=[])
+    try:
+        return ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    except (SyntaxError, ValueError, OSError):
+        return ast.Module(body=[], type_ignores=[])
 
 
 def _unconditional_deprecation_warning(obj: griffe.Object) -> str | None:
@@ -379,7 +426,7 @@ def new_deprecations(old: griffe.Object, new: griffe.Object, package: str,
         if is_private(member.path):
             continue
         target = _resolve(member)
-        if target is None or not (target.is_function or target.is_class):
+        if target is None or not (target.is_function or target.is_class or _is_property(target)):
             continue
         found = deprecation_message(target)
         if found is None:
@@ -511,12 +558,51 @@ def _literal(value: object) -> object:
 # ---------------------------------------------------------------------------
 
 
+def _defines_all(module: griffe.Object) -> bool:
+    """Modül __all__ tanımlıyor mu? griffe dinamik listeleri çözemediği için kaynak koddaki
+    atamaya da bakılır. SQLAlchemy 1.4 listeyi bir fonksiyonun içinde 'global __all__' ile
+    kuruyor (def __go(lcls): ... __all__ = sorted(...)); bu yüzden bütün modül taranır."""
+    if module.exports is not None:
+        return True
+    return any(
+        isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign))
+        and any(isinstance(t, ast.Name) and t.id == "__all__"
+                for t in (node.targets if isinstance(node, ast.Assign) else [node.target]))
+        for node in ast.walk(_module_ast(module.filepath))
+    )
+
+
+def removed_all_lists(old: griffe.Object, new: griffe.Object, package: str,
+                      old_version: str, new_version: str) -> list[Change]:
+    """Eski sürümde __all__ tanımlayıp yenisinde tanımlamayan modüller. Modülün kendisi
+    durduğu için griffe bunu görmez; ama 'for k in sqlalchemy.__all__' gibi kod kırılır."""
+    changes = []
+    # önce is_alias: takma adın is_module'üne bakmak griffe'yi onu çözmeye zorlar
+    modules = [old, *(m for m in walk(old) if not m.is_alias and m.is_module)]
+    for module in modules:
+        if is_private(module.path) or not _defines_all(module):
+            continue
+        counterpart = _lookup(new, module.path)
+        if counterpart is None or counterpart.is_alias or not counterpart.is_module \
+                or _defines_all(counterpart):
+            continue
+        changes.append(Change(
+            package=package, old_version=old_version, new_version=new_version,
+            kind=ChangeKind.REMOVED, symbol=f"{module.path}.__all__", new_symbol=None,
+            description="Modülün __all__ listesi kaldırıldı ('from x import *' ve x.__all__ "
+                        "kullanımı etkilenir)",
+            source="api_diff", confidence=1.0,
+        ))
+    return changes
+
+
 def compare(old: griffe.Object, new: griffe.Object, package: str,
             old_version: str, new_version: str) -> list[Change]:
     changes = breaking_changes(old, new, package, old_version, new_version)
     detect_moves(changes, old, new)
     changes += new_deprecations(old, new, package, old_version, new_version)
     changes += changed_constants(old, new, package, old_version, new_version)
+    changes += removed_all_lists(old, new, package, old_version, new_version)
     return sorted(changes, key=lambda c: (KIND_ORDER.index(c.kind), c.symbol))
 
 
