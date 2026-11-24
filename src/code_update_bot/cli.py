@@ -20,8 +20,10 @@
 import argparse
 import json
 import os
+import shlex
 import sys
 from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 
 from .core.cache import ENV_VAR, cache_root
@@ -29,7 +31,9 @@ from .core.changelog import analyze_documents, chunk_text, merge
 from .core.llm import client_from_settings
 from .core.notes import DEFAULT_MAX_CHARS, collect_notes, pypi_repository_url
 from .ecosystems import ECOSYSTEMS
+from .ecosystems.python.codemod import unified_diff
 from .ecosystems.python.coverage_map import default_python
+from .ecosystems.python.environment import version_mismatch
 from .models import Change, ChangeKind, OutdatedDependency, UpgradeStatus, Usage
 
 
@@ -113,6 +117,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--diff", action="store_true", help="değişiklikleri diff olarak göster")
     p.add_argument("--patch", type=Path, metavar="DOSYA",
                    help="birleşik diff'i dosyaya yaz ('git apply DOSYA' ile uygulanabilir)")
+    p.add_argument("--no-dependency-update", action="store_true",
+                   help="bağımlılık dosyasındaki sürüm aralığını değiştirme")
+    verify = p.add_argument_group("doğrulama")
+    verify.add_argument("--verify", action="store_true",
+                        help="düzeltmeyi projenin izole kopyasında, yeni sürümün kurulu olduğu "
+                             "ayrı bir ortamda pyright + pytest ile doğrula (proje kodu çalışır!)")
+    verify.add_argument("--test-args", default="", metavar="ARGÜMANLAR",
+                        help="pytest'e verilecek ek argümanlar (tek metin, ör. \"tests -x\")")
+    verify.add_argument("--keep", action="store_true",
+                        help="izole kopyayı silme (incelemek için yolu yazdırılır)")
     p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
     add_ecosystem(p)
 
@@ -147,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "analyze":
             _analyze(eco, args)
         elif args.command == "codemod":
-            _codemod(eco, args)
+            return _codemod(eco, args)
     except NotImplementedError as e:
         print(f"Bu komut henüz hazır değil ({e}).")
         return 2
@@ -178,6 +192,16 @@ def _python_for(args, project: Path) -> Path | None:
     return python
 
 
+def _warn_version(python: Path, package: str, expected: str) -> None:
+    """Projenin ortamındaki sürüm, komutta verilen eski sürüm değilse uyarır."""
+    try:
+        problem = version_mismatch(python, package, expected)
+    except RuntimeError:
+        return
+    if problem:
+        _log(f"UYARI: {problem}\n  pyright tipleri bu ortamdan okuyor; sonuçlar etkilenebilir.")
+
+
 def _find_usages(eco, args, project: Path) -> list[Usage]:
     """analyze ve codemod'un ortak adımı: değişiklikler -> kullanımlar -> (pyright)."""
     if args.changes:
@@ -189,6 +213,8 @@ def _find_usages(eco, args, project: Path) -> list[Usage]:
     except NotImplementedError:
         resolver = None
     python = _python_for(args, project)
+    if python is not None and eco.name == "python":
+        _warn_version(python, args.package, args.old)
     usages = eco.analyzer.find_usages(project, changes, resolver=resolver)
     if not args.no_pyright:
         usages = eco.analyzer.verify_types(project, usages, python)
@@ -241,8 +267,8 @@ UNIT_TEXT = {
 ORIGIN_TEXT = {"template": "şablon", "llm": "LLM", "user": "elle düzenlenmiş"}
 
 
-def _codemod(eco, args) -> None:
-    """Codemod üretimi: kullanımlar -> codemod (önbellek / şablon / LLM) -> diff."""
+def _codemod(eco, args) -> int:
+    """Codemod üretimi: kullanımlar -> codemod (önbellek / şablon / LLM) -> diff -> (doğrulama)."""
     project = args.project.resolve()
     if args.usages:
         usages = _load_usages(args.usages, args)
@@ -263,10 +289,28 @@ def _codemod(eco, args) -> None:
                                          refresh=args.refresh, progress=progress)
     results = getattr(generator, "results", [])
     skipped = getattr(generator, "skipped", [])
-    patch = generator.patch() if hasattr(generator, "patch") else \
-        "".join(fix.diff for fix in fixes)
+
+    # Dosya -> (önce, sonra): codemod'lar + bağımlılık satırı
+    files = dict(getattr(generator, "sources", {}))
+    deps = None if args.no_dependency_update else _dependency_update(eco, args, project, files)
+    if deps is not None:
+        for file, after in deps.files.items():
+            files[file] = ((project / file).read_text(encoding="utf-8"), after)
+    patch = "".join(unified_diff(before, after, file)
+                    for file, (before, after) in sorted(files.items()))
     if args.patch:
         args.patch.write_text(patch, encoding="utf-8")
+
+    verification = None
+    if args.verify:
+        _log("Doğrulama: testler proje kodunu ve yeni kütüphaneyi çalıştırır.")
+        verification = eco.verifier.verify(
+            project, {file: after for file, (_, after) in files.items()},
+            python=_python_for(args, project), package=args.package, new_version=args.new,
+            old_version=args.old, test_args=shlex.split(args.test_args), keep=args.keep,
+            progress=_log)
+        for fix in fixes:
+            fix.verified = verification.success
 
     if args.json:
         print(json.dumps({
@@ -283,10 +327,13 @@ def _codemod(eco, args) -> None:
                          "reason": reason} for u, reason in skipped],
             "fixes": [{"file": f.file, "symbol": f.change.symbol if f.change else "",
                        "origin": f.origin, "codemod": f.codemod_path, "diff": f.diff,
-                       "lines": [u.line for u in f.usages]} for f in fixes],
+                       "lines": [u.line for u in f.usages], "verified": f.verified}
+                      for f in fixes],
+            "dependencies": asdict(deps) if deps else None,
+            "verification": _verification_dict(verification) if verification else None,
             "patch": patch,
         }, ensure_ascii=False, indent=2))
-        return
+        return 0 if verification is None or verification.success else 1
 
     print(f"{args.package} {args.old} -> {args.new}: {len(usages)} kullanım, "
           f"{len(results)} codemod birimi\n")
@@ -307,10 +354,20 @@ def _codemod(eco, args) -> None:
         print(f"\nDüzeltilmeyen {len(skipped)} kullanım:")
         for reason, count in reasons.most_common():
             print(f"  {count:4}  {reason}")
+    if deps is not None and (deps.changes or deps.manual):
+        print(f"\nBağımlılık dosyası ({args.package} {args.new}):")
+        for line in deps.changes:
+            print(f"  {line}")
+        for line in deps.manual:
+            print(f"  ELLE: {line}")
 
-    files = len({fix.file for fix in fixes})
-    print(f"\n{len(fixes)} düzeltme, {files} dosya.", end=" ")
+    code_files = len({fix.file for fix in fixes})
+    dep_files = len(deps.files) if deps is not None else 0
+    print(f"\n{len(fixes)} düzeltme, {code_files} kod dosyası"
+          + (f" + {dep_files} bağımlılık dosyası." if dep_files else "."), end=" ")
     print("Proje dosyaları DEĞİŞTİRİLMEDİ.")
+    if verification is not None:
+        _print_verification(verification, args)
     if args.diff and patch:
         print("\n" + patch)
     if args.patch:
@@ -318,6 +375,67 @@ def _codemod(eco, args) -> None:
               f"{args.patch}; uygulamak için: git apply {args.patch})")
     elif not args.diff and patch:
         print("Değişiklikleri görmek için --diff, kaydetmek için --patch DOSYA.")
+    return 0 if verification is None or verification.success else 1
+
+
+def _dependency_update(eco, args, project: Path, files: dict):
+    try:
+        deps = eco.detector.update_declarations(project, args.package, args.new)
+    except NotImplementedError:
+        return None
+    for file in [f for f in deps.files if f in files]:
+        # Aynı dosyayı bir codemod da değiştirdi (ör. setup.py): üst üste yazılmasın
+        del deps.files[file]
+        deps.manual.append(f"{file}: codemod da bu dosyayı değiştirdi; bağımlılık satırı "
+                           "elle güncellenmeli")
+    return deps
+
+
+def _verification_dict(v) -> dict:
+    data = asdict(v)
+    for key in ("baseline", "before", "after"):
+        if data.get(key):
+            data[key].pop("outcomes", None)  # yüzlerce test: JSON'u şişirmesin
+    return data
+
+
+def _print_verification(v, args) -> None:
+    print(f"\nDoğrulama (izole kopya, {args.package} {args.new} ayrı ortamda):")
+    for run in (v.baseline, v.before, v.after):
+        if run is not None:
+            print(f"  {run.label:24} {run.summary}")
+    if v.after is not None and v.after.started:
+        print(f"  Düzelen test: {len(v.fixed)}   hâlâ kırık: {len(v.still_failing)}   "
+              f"düzeltmenin bozduğu: {len(v.regressions)}   eski sürümde de kırık "
+              f"(değerlendirme dışı): {len(v.preexisting)}")
+        for title, tests in (("Düzeltmenin BOZDUĞU testler", v.regressions),
+                             ("Hâlâ kırık testler", v.still_failing)):
+            if tests:
+                print(f"  {title}:")
+                for test_id in tests[:5]:
+                    first = v.after.messages.get(test_id, "").splitlines()[:1]
+                    print(f"    - {test_id}" + (f"\n        {first[0][:150]}" if first else ""))
+                if len(tests) > 5:
+                    print(f"    ... ve {len(tests) - 5} tane daha")
+    if v.typecheck == "tamam":
+        if v.type_errors_added:
+            print(f"  pyright: düzeltme {len(v.type_errors_added)} yeni hata getirdi:")
+            for error in v.type_errors_added[:5]:
+                print(f"    - {error}")
+        else:
+            print(f"  pyright: düzeltme yeni hata getirmedi ({v.type_errors_removed} hata "
+                  "giderildi)")
+    elif v.typecheck:
+        print(f"  pyright: {v.typecheck}")
+    if (v.after is not None and not v.after.started) or (v.after is None and v.output):
+        print("  Ayrıntı:")
+        for line in v.output.splitlines()[-15:]:
+            print(f"    {line}")
+    for note in v.notes:
+        print(f"  Not: {note}")
+    if v.workdir:
+        print(f"  İzole kopya korundu: {v.workdir}")
+    print("  SONUÇ: " + ("DOĞRULANDI" if v.success else "DOĞRULANAMADI"))
 
 
 def _log(message: str) -> None:

@@ -31,6 +31,10 @@ uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --coverage --outpu
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --diff
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --usages etki.json --patch duzeltme.patch
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm   # sadece hazır şablonlar
+
+# Doğrulama: düzeltmeyi izole kopyada, yeni sürümün kurulu olduğu ayrı ortamda pyright + pytest
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --python ./proje/.venv/bin/python
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --test-args "tests -x" --keep
 ```
 
 `analyze` üç aşamada çalışır:
@@ -60,6 +64,25 @@ Codemod'lar ayrı ve kısıtlı bir süreçte çalışır (`python -I`, boş ort
 klasör, CPU/bellek sınırı, dosya yazma ve süreç açma yasak) ve sadece hedef kullanımların bulunduğu
 deyimleri ve import bölümünü değiştirebilir; dışına taşan değişiklik reddedilir. Olası
 kullanımlar ve davranış değişiklikleri düzeltilmez (risk raporuna kalır).
+
+Bağımlılık dosyasındaki aralık da yeni sürüme taşınır ve aynı diff'e eklenir
+(`pydantic>=1.8,<2` → `pydantic>=2.5.3,<3`, Poetry'de `^1.6.1` → `^2.5.3`; yazım biçimi korunur).
+Kilit dosyaları (`poetry.lock`, `uv.lock`) değiştirilmez, yeniden üretilmeleri gerektiği yazılır.
+İstenmezse `--no-dependency-update`.
+
+`--verify` düzeltmeyi doğrular. Proje dosyalarına ve projenin kendi ortamına dokunulmaz:
+
+1. Proje geçici bir klasöre kopyalanır (git'in bildiği dosyalar; `.venv`, test artıkları hariç).
+2. Testler projenin bugünkü ortamıyla çalışır: burada zaten kırık olanlar değerlendirme dışıdır.
+3. Ayrı bir ortam kurulur: aynı paketler, kütüphanenin yeni sürümü
+   (`~/.cache/code-update-bot/venvs/`, ikinci seferde hazır gelir).
+4. Testler ve pyright yeni sürümle, önce düzeltmesiz sonra düzeltmeyle çalışır.
+5. Test bazında karşılaştırma: düzelen, hâlâ kırık olan ve **düzeltmenin bozduğu** testler;
+   pyright'ta düzeltmenin getirdiği yeni hatalar.
+
+Doğrulanamazsa çıkış kodu 1'dir (CI'da kullanılabilir). Testler proje kodunu ve yeni kütüphaneyi
+**çalıştırır**; sadece güvendiğiniz projelerde kullanın. API anahtarı, token gibi gizli ortam
+değişkenleri test sürecine geçirilmez.
 
 ## Klasör yapısı
 

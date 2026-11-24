@@ -31,7 +31,8 @@ from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 from ...interfaces import DependencyDetector
-from ...models import OutdatedDependency, UpgradeStatus
+from ...models import DependencyUpdate, OutdatedDependency, UpgradeStatus
+from .dependencies import update_declarations
 
 PYPI_URL = "https://pypi.org/pypi/{name}/json"
 
@@ -425,3 +426,7 @@ class PythonDetector(DependencyDetector):
                 result.append(outdated)
         # Önce major yükseltmeler, sonra ada göre
         return sorted(result, key=lambda d: (not d.is_major, d.package))
+
+    def update_declarations(self, project: Path, package: str,
+                            version: str) -> DependencyUpdate:
+        return update_declarations(project, package, version)

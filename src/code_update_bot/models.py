@@ -67,6 +67,17 @@ class OutdatedDependency:
 
 
 @dataclass
+class DependencyUpdate:
+    """Bağımlılık dosyalarında bir paketin sürüm aralığının yeni sürüme taşınması."""
+
+    package: str
+    version: str
+    files: dict[str, str] = field(default_factory=dict)  # dosya -> yeni içerik
+    changes: list[str] = field(default_factory=list)  # "pyproject.toml:29: ^1.6.1 -> ^2.5.3"
+    manual: list[str] = field(default_factory=list)  # elle yapılması gerekenler
+
+
+@dataclass
 class Change:
     """Kütüphanenin iki sürümü arasındaki tek bir değişiklik."""
 
@@ -134,11 +145,54 @@ class Fix:
 
 
 @dataclass
+class TestRun:
+    """Bir test çalıştırmasının sonucu (pytest, ileride npm test)."""
+
+    __test__ = False  # adı "Test" ile başlıyor: pytest bunu test sınıfı sanmasın
+
+    label: str  # "eski sürüm", "yeni sürüm", "yeni sürüm + düzeltme"
+    started: bool = True  # testler çalışabildi mi? (False: kurulum/toplama aşamasında koptu)
+    passed: int = 0
+    failed: int = 0
+    errors: int = 0
+    skipped: int = 0
+    warnings: int = 0
+    returncode: int = 0
+    duration: float = 0.0
+    summary: str = ""  # "2 failed, 445 passed, 4 skipped in 9.06s"
+    outcomes: dict[str, str] = field(default_factory=dict)  # test kimliği -> passed/failed/...
+    messages: dict[str, str] = field(default_factory=dict)  # başarısız test -> kısa hata
+
+    def failing(self) -> set[str]:
+        return {t for t, outcome in self.outcomes.items() if outcome in ("failed", "error")}
+
+
+@dataclass
 class VerificationResult:
-    """Tip kontrolü + test çalıştırmasının sonucu."""
+    """Tip kontrolü + test çalıştırmasının sonucu.
+
+    Testler üç kez çalışır: eski sürüm (projenin bugünkü hali), yeni sürüm (düzeltmesiz),
+    yeni sürüm + düzeltme. Karşılaştırma test bazında yapılır:
+      fixed          yeni sürümde kırılan, düzeltmeyle geçen testler
+      still_failing  düzeltmeye rağmen kırık kalanlar
+      regressions    yeni sürümde geçen ama düzeltmeden SONRA kırılanlar (düzeltme bozdu)
+      preexisting    eski sürümde de kırık olanlar (değerlendirme dışı)
+    """
 
     success: bool
-    output: str  # hata varsa LLM'e geri beslenecek çıktı
+    output: str  # hata varsa LLM'e geri beslenecek çıktı (Çarşamba)
+    baseline: TestRun | None = None
+    before: TestRun | None = None
+    after: TestRun | None = None
+    fixed: list[str] = field(default_factory=list)
+    still_failing: list[str] = field(default_factory=list)
+    regressions: list[str] = field(default_factory=list)
+    preexisting: list[str] = field(default_factory=list)
+    type_errors_added: list[str] = field(default_factory=list)  # düzeltmenin getirdiği
+    type_errors_removed: int = 0  # düzeltmenin giderdiği
+    typecheck: str = ""  # "tamam" | "atlandı: ..." | hata mesajı
+    workdir: str = ""  # izole kopya (--keep ile korunur)
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass

@@ -125,3 +125,30 @@ uv run code-update-bot codemod benchmarks/repos/openapi-python-client pydantic 1
 | Eklenen satırların upstream ile aynı olanı | 196/196 (biçim farkı yok sayılınca; upstream `black` ile satır bölmüş) |
 | `git apply --check` | temiz |
 | LLM'e kalan | `Config` sınıfları (26), `pydantic.Extra` import'u (26), `.dict()` imza değişikliği (1) |
+
+## Doğrulama denemesi: 4 proje (24 Kasım 2026)
+
+Sadece hazır şablonlarla (`--no-llm`) üretilen düzeltme, her projede `--verify` ile denendi:
+
+```bash
+uv run code-update-bot codemod benchmarks/repos/<proje> <kütüphane> <eski> <yeni> \
+    --usages /tmp/etki.json --no-llm --verify --python benchmarks/.venvs/<proje>/bin/python
+```
+
+| Proje | Eski sürüm | Yeni sürüm | Yeni + düzeltme | Düzeltmenin bozduğu | Kırık kalmasının ana sebebi |
+|---|---|---|---|---|---|
+| pydantic-yaml | 12 geçti | 8 hata | 8 hata | 0 | `pydantic.main.ROOT_KEY` kaldırıldı |
+| openapi-python-client | 445 geçti | başlayamadı | başlayamadı | 0 | `Field(const=True)`: `const` parametresi kaldırıldı |
+| flask-sqlalchemy | 73 geçti | 29 başarısız, 39 hata | 29 başarısız, 39 hata | 0 | `sqlalchemy.__all__` kaldırıldı |
+| sqlalchemy-mixins | 76 geçti | 22 başarısız | 22 başarısız | 0 | Yükleme seçeneklerinde metin adlar artık kabul edilmiyor |
+
+- Eski sürüm sonuçları `projects.toml`'daki `expected` ile aynı: kopya ve ortam doğru kuruluyor.
+- Şablonlar hiçbir testi bozmadı; pyright'ta yeni hata yok. sqlalchemy-mixins'te uyarı sayısı
+  39'dan 30'a indi (kullanımdan kalkan API'ler gerçekten değişti).
+- Hiçbir projede testler henüz geçmiyor: kalan kırılmaların hiçbiri şablon kapsamında değil
+  (kaldırılan API'ler ve parametre düzeyindeki değişiklikler). Bunlar LLM'e (Çarşamba: doğrulama
+  döngüsü) ve argüman düzeyinde analize kalıyor. Doğrulamanın ürettiği hata özeti bu döngünün girdisi.
+- Bağımlılık satırları: `>=1.8,<2` → `>=2.5.3,<3`, `^1.6.1` → `^2.5.3` (upstream `^2.1.1` yazmış:
+  bot doğruladığı sürümü alt sınır yapıyor), `>=0.8.0` → `>=2.0.25`, `>= 1.0` → `>= 2.0.25`
+  (iki dosyada).
+- Süre: proje başına 17–42 sn (ortam önbellekteyken).

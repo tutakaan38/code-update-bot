@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .models import Change, Fix, OutdatedDependency, Usage, VerificationResult
+from .models import (
+    Change,
+    DependencyUpdate,
+    Fix,
+    OutdatedDependency,
+    Usage,
+    VerificationResult,
+)
 
 if TYPE_CHECKING:
     from .core.changelog import SymbolResolver
@@ -21,6 +28,11 @@ class DependencyDetector(ABC):
     @abstractmethod
     def find_outdated(self, project: Path) -> list[OutdatedDependency]:
         """Projedeki güncel olmayan bağımlılıkları döner."""
+
+    @abstractmethod
+    def update_declarations(self, project: Path, package: str,
+                            version: str) -> DependencyUpdate:
+        """Paketin bağımlılık dosyalarındaki aralığını yeni sürüme taşır (dosyaya YAZMAZ)."""
 
 
 class ApiDiffer(ABC):
@@ -78,8 +90,17 @@ class CodemodGenerator(ABC):
 
 class Verifier(ABC):
     @abstractmethod
-    def verify(self, project: Path) -> VerificationResult:
-        """Tip kontrolü ve testleri çalıştırır."""
+    def verify(self, project: Path, changes: dict[str, str], *, python: Path | None,
+               package: str, new_version: str, old_version: str | None = None,
+               test_args: list[str] | None = None, keep: bool = False,
+               progress=None) -> VerificationResult:
+        """Projenin izole bir kopyasında, kütüphanenin yeni sürümüyle tip kontrolü ve testleri
+        çalıştırır; sonucu düzeltmesiz hâliyle karşılaştırır. Proje dosyalarına YAZMAZ.
+
+        changes: proje köküne göre yol -> düzeltilmiş içerik. python: projenin bugünkü
+        ortamı (eski sürüm). old_version: verilirse ortamda gerçekten bu sürümün kurulu
+        olduğu kontrol edilir. keep: izole kopyayı silme (incelemek için).
+        """
 
 
 @dataclass(frozen=True)

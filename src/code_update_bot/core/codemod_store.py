@@ -7,8 +7,8 @@ yükseltmeyi yapan her projede tekrar kullanılır; LLM'e ikinci kez sorulmaz.
 Klasör yapısı (okunabilir; elle incelenip düzenlenebilir):
 
     <önbellek>/codemods/pydantic/1.10.13-2.5.3/
-        BaseModel.dict-3f2a9c1e.py      codemod kodu
-        BaseModel.dict-3f2a9c1e.json    üst bilgi: değişiklik, kaynak (şablon/LLM), model, tarih
+        BaseModel_dict-3f2a9c1e.py      codemod kodu
+        BaseModel_dict-3f2a9c1e.json    üst bilgi: değişiklik, kaynak (şablon/LLM), model, tarih
 
 Kodu elle düzenlersen bot bunu fark eder (üst bilgideki özet tutmaz) ve senin sürümünü
 "user" kaynağıyla kullanmaya devam eder. Silmek için dosyaları silmek yeterli.
