@@ -195,3 +195,10 @@ openapi-python-client'ta bulunan farklar (testler bunları yakalamıyor):
 
 SQLAlchemy projelerinde aday az: etkilenen kodun neredeyse tamamı veritabanı oturumu veya örnek
 gerektiriyor (bilinçli olarak elenir). Süre: proje başına birkaç saniye (ortam önbellekteyken).
+
+## Risk raporu denemesi (28 Kasım 2026)
+
+| Proje | Komut | Genel risk | Öne çıkanlar |
+|---|---|---|---|
+| sqlalchemy-mixins | `analyze --coverage` + `codemod --no-llm --verify --difftest --report` | 🔴 Yüksek | 22 kırık testin 21'i tek sebepten (`eagerload.py:63/65`, metin adlı yükleme seçenekleri); 4 kullanım LLM gerektiriyor; 56 olası kullanım; etkilenen 105 satırın 30'u hiçbir testte çalışmıyor (çoğu `examples/`) |
+| openapi-python-client | `codemod --verify --difftest` (döngüdeki LLM cevapları elle) + `report sonuc.json` | 🔴 Yüksek | 139 kırık test 10 sebebe gruplandı (108'i `Config` dönüşümü); 3 davranış farkı; 27 kullanım düzeltilemedi; bir test hâlâ eski `parse_obj`'u taklit ediyor (testin de güncellenmesi gerekiyor) |

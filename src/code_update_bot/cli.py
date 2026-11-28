@@ -30,12 +30,21 @@ from .core.cache import ENV_VAR, cache_root
 from .core.changelog import analyze_documents, chunk_text, merge
 from .core.llm import client_from_settings
 from .core.notes import DEFAULT_MAX_CHARS, collect_notes, pypi_repository_url
+from .core.risk_report import load as load_result
+from .core.risk_report import render as render_report
 from .ecosystems import ECOSYSTEMS
 from .ecosystems.python.codemod import unified_diff
 from .ecosystems.python.coverage_map import default_python
 from .ecosystems.python.environment import version_mismatch
 from .ecosystems.python.repair import collect_problems
-from .models import Change, ChangeKind, OutdatedDependency, UpgradeStatus, Usage
+from .models import (
+    Change,
+    ChangeKind,
+    OutdatedDependency,
+    RiskLevel,
+    UpgradeStatus,
+    Usage,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -120,6 +129,9 @@ def _build_parser() -> argparse.ArgumentParser:
                    help="birleşik diff'i dosyaya yaz ('git apply DOSYA' ile uygulanabilir)")
     p.add_argument("--no-dependency-update", action="store_true",
                    help="bağımlılık dosyasındaki sürüm aralığını değiştirme")
+    p.add_argument("--report", type=Path, metavar="DOSYA",
+                   help="risk raporunu Markdown olarak yaz (etkilenen yerler, kapsam, testler, "
+                        "davranış farkları, risk seviyesi)")
     verify = p.add_argument_group("doğrulama")
     verify.add_argument("--verify", action="store_true",
                         help="düzeltmeyi projenin izole kopyasında, yeni sürümün kurulu olduğu "
@@ -139,6 +151,12 @@ def _build_parser() -> argparse.ArgumentParser:
                              "düzeltme yeniden doğrulanır; en fazla N doğrulama (varsayılan 3, "
                              "1: döngü yok)")
     p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
+    add_ecosystem(p)
+
+    p = sub.add_parser("report", help="Kaydedilmiş 'codemod --json' sonucundan risk raporu")
+    p.add_argument("result", type=Path, help="'codemod ... --json > sonuc.json' çıktısı")
+    p.add_argument("--output", type=Path, metavar="DOSYA",
+                   help="Markdown'ı dosyaya yaz (verilmezse ekrana)")
     add_ecosystem(p)
 
     return parser
@@ -173,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
             _analyze(eco, args)
         elif args.command == "codemod":
             return _codemod(eco, args)
+        elif args.command == "report":
+            return _report(args)
     except NotImplementedError as e:
         print(f"Bu komut henüz hazır değil ({e}).")
         return 2
@@ -362,30 +382,39 @@ def _codemod(eco, args) -> int:
         args.patch.write_text(patch, encoding="utf-8")
     results = getattr(generator, "results", [])
 
+    data = {
+        "package": args.package, "old_version": args.old, "new_version": args.new,
+        "project": str(project), "ecosystem": eco.name,
+        "usages": [u.to_dict() for u in usages],
+        "codemods": [{
+            "symbol": r.change.symbol, "kind": r.change.kind.value, "method": r.method,
+            "status": r.status, "origin": r.origin, "cached": r.cached,
+            "explanation": r.explanation, "codemod": r.codemod_path, "error": r.error,
+            "usages": r.usages, "applied": r.applied, "conflicts": r.conflicts,
+            "errors": r.errors, "attempt": getattr(r, "attempt", 1),
+            "trigger": getattr(r, "trigger", ""),
+        } for r in results],
+        "skipped": [{"file": u.file, "line": u.line, "symbol": u.change.symbol,
+                     "reason": reason} for u, reason in skipped],
+        "fixes": [{"file": f.file, "symbol": f.change.symbol if f.change else "",
+                   "origin": f.origin, "codemod": f.codemod_path, "diff": f.diff,
+                   "lines": [u.line for u in f.usages], "verified": f.verified}
+                  for f in fixes],
+        "dependencies": asdict(deps) if deps else None,
+        "verification": _verification_dict(verification) if verification else None,
+        "attempts": [_attempt_dict(a) for a in attempts],
+        "differential": asdict(differential) if differential else None,
+        "patch": patch,
+    }
+    report = None
+    if args.report:
+        report, markdown = render_report(data)
+        args.report.write_text(markdown, encoding="utf-8")
     if args.json:
-        print(json.dumps({
-            "package": args.package, "old_version": args.old, "new_version": args.new,
-            "project": str(project),
-            "codemods": [{
-                "symbol": r.change.symbol, "kind": r.change.kind.value, "method": r.method,
-                "status": r.status, "origin": r.origin, "cached": r.cached,
-                "explanation": r.explanation, "codemod": r.codemod_path, "error": r.error,
-                "usages": r.usages, "applied": r.applied, "conflicts": r.conflicts,
-                "errors": r.errors, "attempt": getattr(r, "attempt", 1),
-                "trigger": getattr(r, "trigger", ""),
-            } for r in results],
-            "skipped": [{"file": u.file, "line": u.line, "symbol": u.change.symbol,
-                         "reason": reason} for u, reason in skipped],
-            "fixes": [{"file": f.file, "symbol": f.change.symbol if f.change else "",
-                       "origin": f.origin, "codemod": f.codemod_path, "diff": f.diff,
-                       "lines": [u.line for u in f.usages], "verified": f.verified}
-                      for f in fixes],
-            "dependencies": asdict(deps) if deps else None,
-            "verification": _verification_dict(verification) if verification else None,
-            "attempts": [_attempt_dict(a) for a in attempts],
-            "differential": asdict(differential) if differential else None,
-            "patch": patch,
-        }, ensure_ascii=False, indent=2))
+        if report is not None:
+            data["risk"] = {"level": report.level.value, "reasons": report.reasons,
+                            "actions": report.actions}
+        print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0 if verification is None or verification.success else 1
 
     print(f"{args.package} {args.old} -> {args.new}: {len(usages)} kullanım, "
@@ -431,6 +460,11 @@ def _codemod(eco, args) -> int:
         _print_differential(differential, args)
     if args.diff and patch:
         print("\n" + patch)
+    if report is not None:
+        print(f"\nRisk raporu yazıldı: {args.report}  (genel risk: "
+              f"{RISK_TEXT[report.level]})")
+        for reason in report.reasons[:3]:
+            print(f"  - {reason}")
     if args.patch:
         print(f"Birleşik diff yazıldı: {args.patch}  (incelemek için: git apply --stat "
               f"{args.patch}; uygulamak için: git apply {args.patch})")
@@ -485,6 +519,25 @@ def _print_differential(result, args) -> None:
               "gerektiriyor...): --json ile listelenir")
     if result.workdir:
         print(f"  Kopyalar korundu: {result.workdir}")
+
+
+RISK_TEXT = {RiskLevel.HIGH: "YÜKSEK", RiskLevel.MEDIUM: "ORTA", RiskLevel.LOW: "DÜŞÜK"}
+
+
+def _report(args) -> int:
+    try:
+        data = load_result(args.result)
+    except (OSError, ValueError) as e:
+        raise RuntimeError(f"{args.result} okunamadı: {e}") from e
+    if not isinstance(data, dict) or "package" not in data:
+        raise RuntimeError(f"{args.result}: 'codemod ... --json' çıktısı değil.")
+    report, markdown = render_report(data)
+    if args.output:
+        args.output.write_text(markdown, encoding="utf-8")
+        print(f"Risk raporu yazıldı: {args.output}  (genel risk: {RISK_TEXT[report.level]})")
+    else:
+        print(markdown)
+    return 0
 
 
 def _collect_files(eco, args, project: Path, generator):

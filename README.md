@@ -113,6 +113,25 @@ uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm --difftes
 **çalıştırır**; sadece güvendiğiniz projelerde kullanın. API anahtarı, token gibi gizli ortam
 değişkenleri test sürecine geçirilmez.
 
+**Risk raporu (`--report DOSYA`):** Bütün sonuçlar tek bir Markdown raporda toplanır:
+
+- **Özet:** genel risk (🔴 yüksek / 🟡 orta / 🟢 düşük) ve gerekçeleri, sayılar
+- **Yapılması gerekenler:** öncelik sırasıyla, `dosya:satır` ile (önce düzeltmenin bozdukları,
+  sonra kırık testler sebeplerine göre, davranış farkları, elle düzeltilecek kullanımlar...)
+- **Değişiklik bazında:** her kütüphane değişikliği için kullanım sayısı, durum, risk
+- **Testler**, **doğrulama döngüsü**, **davranış farkları**, **test kapsamı** (`analyze
+  --coverage` ile), **codemod'lar**, **bağımlılık dosyası**
+
+Risk kuralları açıklanabilir: düzeltilemeyen ve yeni sürümde kırılan kullanımlar, kırık kalan
+testler, düzeltmenin bozduğu testler ve davranış farkları yüksek; olası kullanımlar, testi olmayan
+düzeltmeler, kullanımdan kalkan ama hâlâ çalışan API'ler ve doğrulanmamış düzeltme orta.
+
+```bash
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --difftest --report rapor.md
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --json > sonuc.json
+uv run code-update-bot report sonuc.json --output rapor.md      # kaydedilmiş sonuçtan
+```
+
 ## Klasör yapısı
 
 ```

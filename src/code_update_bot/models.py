@@ -202,8 +202,21 @@ class VerificationResult:
 
 
 @dataclass
+class RiskItem:
+    """Risk raporunda tek bir satır: bir kütüphane değişikliği, bir test sorunu, bir davranış farkı."""
+
+    level: RiskLevel
+    title: str  # "pydantic.main.BaseModel.Config" / "3 test kırık: ValidationError ..."
+    category: str  # change | tests | behavior | typecheck | dependencies
+    detail: str = ""  # neden bu risk seviyesi
+    locations: list[str] = field(default_factory=list)  # "dosya:satır"
+    kind: str = ""  # değişiklikler için: removed / renamed / signature / deprecated / behavior
+    counts: dict[str, int] = field(default_factory=dict)  # durum -> kullanım sayısı
+
+
+@dataclass
 class RiskReport:
-    """PR/MR açıklamasına dönüşecek özet."""
+    """Yükseltmenin risk değerlendirmesi (Markdown raporu ve PR/MR açıklaması bundan üretilir)."""
 
     package: str
     old_version: str
@@ -213,6 +226,11 @@ class RiskReport:
     fixes: list[Fix] = field(default_factory=list)
     behavior_diffs: list[str] = field(default_factory=list)
     level: RiskLevel = RiskLevel.LOW
+    reasons: list[str] = field(default_factory=list)  # genel seviyenin gerekçeleri
+    items: list[RiskItem] = field(default_factory=list)  # en riskliden başlayarak
+    actions: list[str] = field(default_factory=list)  # yapılması gerekenler, öncelik sırasıyla
+    project: str = ""
+    verified: bool | None = None  # doğrulama yapılmadıysa None
 
 
 @dataclass
