@@ -80,6 +80,17 @@ Kilit dosyaları (`poetry.lock`, `uv.lock`) değiştirilmez, yeniden üretilmele
 5. Test bazında karşılaştırma: düzelen, hâlâ kırık olan ve **düzeltmenin bozduğu** testler;
    pyright'ta düzeltmenin getirdiği yeni hatalar.
 
+**Doğrulama döngüsü:** Doğrulama başarısız olursa hatalar LLM'e geri verilir ve düzeltme yeniden
+doğrulanır (varsayılan en fazla 3 doğrulama, `--max-attempts N`):
+
+- Kırık testlerin traceback'inden hatanın projedeki satırı bulunur ve orijinal satıra eşlenir.
+- Satırı bir LLM codemod'u değiştirdiyse: aynı codemod hata mesajıyla yeniden istenir.
+- Satırı bir hazır şablon değiştirdiyse ve testleri o bozduysa: şablon düzeltmeden çıkarılır.
+- Satır hiçbir kullanıma ait değilse (etki analizinin kaçırdığı, ör. `Field(const=True)`): hatadan
+  yeni bir codemod istenir; LLM bir arama kalıbı da verir ve projedeki aynı satırlar da düzeltilir.
+- En iyi denemenin düzeltmesi kullanılır; düzeltme değişmiyorsa döngü durur. Hatadan doğan
+  codemod'lar da önbelleğe yazılır: aynı hata başka bir projede LLM'e sorulmadan düzelir.
+
 Doğrulanamazsa çıkış kodu 1'dir (CI'da kullanılabilir). Testler proje kodunu ve yeni kütüphaneyi
 **çalıştırır**; sadece güvendiğiniz projelerde kullanın. API anahtarı, token gibi gizli ortam
 değişkenleri test sürecine geçirilmez.

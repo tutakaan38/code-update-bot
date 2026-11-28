@@ -398,3 +398,71 @@ def test_codemod_verify_komutu(tmp_path, monkeypatch, capsys):
     assert gelen["test_args"] == ["tests", "-x"] and gelen["new_version"] == "2.5.3"
     assert gelen["old_version"] == "1.10.13"
     assert (proje / "requirements.txt").read_text() == "pydantic>=1.8,<2\n"
+
+
+# --- doğrulama döngüsü uçtan uca (Çarşamba) ---------------------------------------------------
+
+RENAME_KODU = '''class Codemod(TargetedTransformer):
+    def leave_Attribute(self, original_node, updated_node):
+        if self.on_target_line(original_node) and original_node.attr.value == "eski_ad":
+            return updated_node.with_changes(attr=cst.Name("yeni_ad"))
+        return updated_node
+'''
+
+
+def test_dogrulama_dongusu_kacirilan_kullanimi_duzeltir(ortamlar, tmp_path, monkeypatch, capsys):
+    """Etki analizi hiçbir şey bulmamış (boş kullanım listesi). Doğrulama testin kırıldığını
+    görür, hatanın satırı (app.py:5) LLM'e verilir, LLM'in codemod'u ikinci denemede onaylanır."""
+    from code_update_bot import cli
+    from code_update_bot.core.cache import ENV_VAR
+
+    eski, proje = ortamlar
+    istemler = []
+
+    class SahteLLM:
+        provider, model = "sahte", "model"
+
+        def extract(self, system, prompt, schema, **kwargs):
+            istemler.append(prompt)
+            return {"can_fix": True, "code": RENAME_KODU, "explanation": "eski_ad -> yeni_ad",
+                    "search_pattern": r"\.eski_ad\("}
+
+    monkeypatch.setattr(cli, "client_from_settings", lambda *a, **k: SahteLLM())
+    monkeypatch.setattr(verifier, "find_pyright", lambda: None)
+    monkeypatch.setenv(ENV_VAR, str(tmp_path / "onbellek"))
+    etki = tmp_path / "etki.json"
+    etki.write_text(json.dumps({"package": "kutuphane", "old_version": "1.0",
+                                "new_version": "2.0", "usages": []}))
+    yama = tmp_path / "duzeltme.patch"
+
+    kod = cli.main(["codemod", str(proje), "kutuphane", "1.0", "2.0", "--usages", str(etki),
+                    "--verify", "--python", str(eski), "--test-args", "tests",
+                    "--patch", str(yama)])
+
+    cikti = capsys.readouterr().out
+    assert kod == 0, cikti
+    assert "Deneme 1: hâlâ kırık 1, düzeltmenin bozduğu 0, düzelen 0" in cikti
+    assert "yeni: kutuphane (doğrulama): AttributeError" in cikti
+    assert "Deneme 2: hâlâ kırık 0, düzeltmenin bozduğu 0, düzelen 1" in cikti
+    assert "SONUÇ: DOĞRULANDI" in cikti
+    assert len(istemler) == 1 and "app.py" in istemler[0] and "eski_ad" in istemler[0]
+    assert "+    return kutuphane.yeni_ad()" in yama.read_text()
+    assert "eski_ad" in (proje / "app.py").read_text()  # proje dosyası değişmedi
+
+
+def test_dongu_llm_olmadan_durur(ortamlar, tmp_path, monkeypatch, capsys):
+    from code_update_bot import cli
+    from code_update_bot.core.cache import ENV_VAR
+
+    eski, proje = ortamlar
+    monkeypatch.setattr(verifier, "find_pyright", lambda: None)
+    monkeypatch.setenv(ENV_VAR, str(tmp_path / "onbellek"))
+    etki = tmp_path / "etki.json"
+    etki.write_text(json.dumps({"package": "kutuphane", "old_version": "1.0",
+                                "new_version": "2.0", "usages": []}))
+    kod = cli.main(["codemod", str(proje), "kutuphane", "1.0", "2.0", "--usages", str(etki),
+                    "--no-llm", "--verify", "--python", str(eski), "--test-args", "tests"])
+    cikti = capsys.readouterr().out
+    assert kod == 1
+    assert "Döngü durdu: düzeltme değişmedi" in cikti and "LLM kapalı" in cikti
+    assert "Deneme 2" not in cikti  # boşuna yeniden doğrulanmadı

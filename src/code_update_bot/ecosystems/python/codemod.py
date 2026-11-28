@@ -39,9 +39,20 @@ from .codemod_templates import (
     choose_template,
     needs_no_change,
 )
+from .impact import project_files
+from .repair import (
+    Location,
+    Problem,
+    first_token_column,
+    original_location,
+    problem_feedback,
+)
 
 PROMPT_VERSION = 1
-MAX_ATTEMPTS = 2  # ilk deneme + öz-test hatasıyla bir düzeltme (Çarşamba: doğrulama döngüsü)
+MAX_ATTEMPTS = 2  # ilk deneme + öz-test hatasıyla bir düzeltme
+MAX_REPAIRS = 6  # doğrulama döngüsünün bir turunda en fazla kaç birim için LLM'e sorulur
+MAX_PATTERN_CHARS = 300  # LLM'in arama kalıbı (aşırı geri izlemeye karşı kısa tutulur)
+MAX_PATTERN_MATCHES = 300
 MAX_EXAMPLES = 4
 CONTEXT_LINES = 3
 SELF_TEST_FILES = 3
@@ -112,6 +123,7 @@ SCHEMA = {
         "can_fix": {"type": "boolean"},
         "code": {"type": "string"},
         "explanation": {"type": "string"},
+        "search_pattern": {"type": "string"},
     },
     "required": ["can_fix", "explanation"],
 }
@@ -260,6 +272,18 @@ class UnitResult:
     applied: int = 0
     conflicts: int = 0
     errors: list[str] = field(default_factory=list)
+    attempt: int = 1  # doğrulama döngüsünün kaçıncı denemesinde üretildi/değişti
+    trigger: str = ""  # döngüde neden ele alındı ("doğrulama: 22 test ...")
+
+
+@dataclass
+class RepairRound:
+    """Doğrulama döngüsünün bir onarım turu."""
+
+    attempt: int
+    actions: list[str] = field(default_factory=list)  # yapılanlar (rapor için)
+    unresolved: list[str] = field(default_factory=list)  # ele alınamayan sorunlar
+    changed: bool = False  # düzeltme değişti mi? (değişmediyse yeniden doğrulamak boşuna)
 
 
 # --------------------------------------------------------------------------------------
@@ -349,13 +373,16 @@ class PythonCodemodGenerator(CodemodGenerator):
             changed |= result.changed
         return None if changed else "Kod hedef kullanımlarda hiçbir değişiklik yapmadı."
 
-    def _ask_llm(self, unit: Unit, project: Path, client: LLMClient,
-                 store: CodemodStore) -> tuple[StoredCodemod | None, str]:
+    def _ask_llm(self, unit: Unit, project: Path, client: LLMClient, store: CodemodStore,
+                 verification: str = "") -> tuple[StoredCodemod | None, str]:
+        """verification: doğrulama döngüsünden gelen hata (istemin sonuna eklenir ve öz-test
+        hatalarıyla birlikte her denemede kalır)."""
         examples = build_examples(project, unit.usages)
         feedback, error = "", ""
         for _ in range(MAX_ATTEMPTS):
             try:
-                answer = client.extract(SYSTEM_PROMPT, build_prompt(unit.change, examples, feedback),
+                prompt = build_prompt(unit.change, examples, verification + feedback)
+                answer = client.extract(SYSTEM_PROMPT, prompt,
                                         SCHEMA, tool="write_codemod",
                                         description="Return the LibCST codemod for this change.")
             except LLMError as e:
@@ -367,10 +394,20 @@ class PythonCodemodGenerator(CodemodGenerator):
                                   explanation=explanation or "LLM gerekçe vermedi",
                                   model=model), ""
             code = clean_code(str(answer.get("code", "")))
+            # Doğrulamadan doğan birimde arama kalıbı: diğer sorunlu satırlar da hedef olur.
+            # Öz-test bu hedeflerle yapılır (hatanın görüldüğü satır bir sınıf başlığı olabilir;
+            # düzeltilecek satırlar kalıbın bulduklarıdır). Başarısız olursa geri alınır.
+            pattern = str(answer.get("search_pattern", "")) \
+                if unit.change.source == "verify" else ""
+            before = list(unit.usages)
+            if pattern:
+                self._expand(unit, None, pattern)
             error = self._self_test(code, project, unit)
             if error is None:
                 return store.save(unit.change, "llm", origin="llm", can_fix=True,
-                                  explanation=explanation, code=code, model=model), ""
+                                  explanation=explanation, code=code, model=model,
+                                  pattern=pattern), ""
+            unit.usages[:] = before
             feedback = FEEDBACK_TEMPLATE.format(error=error[:1500], code=code)
         return None, f"LLM'in codemod'u {MAX_ATTEMPTS} denemede de çalışmadı: {error}"
 
@@ -402,6 +439,10 @@ class PythonCodemodGenerator(CodemodGenerator):
 
     def _apply(self, project: Path, units: list[tuple[Unit, StoredCodemod, UnitResult]]
                ) -> list[Fix]:
+        """Birimleri ORİJİNAL dosyalara sırayla uygular (döngüde her denemede baştan)."""
+        self.sources = {}
+        for _, _, result in units:
+            result.applied, result.conflicts, result.errors = 0, 0, []
         fixes: list[Fix] = []
         by_file: dict[str, list[tuple[Unit, StoredCodemod, UnitResult]]] = defaultdict(list)
         for item in units:
@@ -453,19 +494,264 @@ class PythonCodemodGenerator(CodemodGenerator):
         units, self.skipped = plan_units(usages)
         self.results, self.sources = [], {}
         ready = []
+        self._units = []
         for index, unit in enumerate(units, start=1):
             if progress:
                 progress(index, len(units), unit)
             stored, result = self._codemod_for(unit, project, store, lazy, refresh)
             self.results.append(result)
+            self._units.append((unit, result))
             if stored is not None:
                 ready.append((unit, stored, result))
-        fixes = self._apply(project, ready)
-        for result in self.results:
+        # Doğrulama döngüsü için durum (repair)
+        self._project, self._store, self._lazy, self._refresh = project, store, lazy, refresh
+        self._ready = ready
+        return self._finish(self._apply(project, ready))
+
+    def _finish(self, fixes: list[Fix]) -> list[Fix]:
+        for _, result in self._units:
             if result.status == "ready" and result.errors and not result.applied:
                 result.status = "failed"
                 result.error = result.errors[0]
         return fixes
+
+    # --- doğrulama döngüsü ----------------------------------------------------------------
+
+    def snapshot(self):
+        """Şu anki düzeltmenin kaydı (döngü en iyi denemeye dönebilsin diye)."""
+        return [(unit, stored, result, result.status, result.origin, result.explanation,
+                 result.codemod_path, result.error) for unit, stored, result in self._ready], \
+            [(unit, result, result.status, result.error) for unit, result in self._units]
+
+    def restore(self, snapshot) -> list[Fix]:
+        ready, units = snapshot
+        self._ready = []
+        for unit, stored, result, status, origin, explanation, path, error in ready:
+            result.status, result.origin, result.explanation = status, origin, explanation
+            result.codemod_path, result.error = path, error
+            self._ready.append((unit, stored, result))
+        self._units = []
+        for unit, result, status, error in units:
+            if all(result is not r for _, _, r in self._ready):
+                result.status, result.error = status, error
+            self._units.append((unit, result))
+        self.results = [result for _, result in self._units]
+        return self._finish(self._apply(self._project, self._ready))
+
+    def repair(self, problems: list[Problem], *, attempt: int, package: str, old_version: str,
+               new_version: str, progress=None) -> tuple[RepairRound, list[Fix]]:
+        """Doğrulama hatalarına göre codemod'ları onarır ve düzeltmeyi yeniden üretir.
+
+        Proje dosyalarına yine YAZILMAZ; sonuç yeni bir diff'tir (self.sources, patch()).
+        """
+        log = progress or (lambda message: None)
+        project, store = self._project, self._store
+        round_ = RepairRound(attempt)
+        current_lines = {}
+        for problem in problems:
+            if problem.file and problem.file in self.sources:
+                lines = self.sources[problem.file][1].splitlines()
+                if problem.line and 0 < problem.line <= len(lines):
+                    current_lines[(problem.file, problem.line)] = lines[problem.line - 1]
+
+        # 1. Her sorunun sorumlusu
+        to_repair: dict[int, tuple[Unit, UnitResult, list[Problem]]] = {}
+        to_drop: dict[int, tuple[Unit, UnitResult, list[Problem]]] = {}
+        new_units: dict[str, list[tuple[Problem, Location]]] = defaultdict(list)
+        for problem in problems:
+            location = None
+            if problem.file and problem.line:
+                location = original_location(problem.file, problem.line, self.sources,
+                                             lambda f: (project / f).is_file())
+            if location is None:
+                round_.unresolved.append(f"{problem.describe()} (projede konumu bulunamadı)")
+                continue
+            lines = range(location.changed[0], location.changed[1] + 1) if location.changed \
+                else range(location.line, location.line + 1)
+            owners = [(u, r) for u, r in self._units
+                      if any(x.file == location.file and x.line in lines for x in u.usages)]
+            if location.changed:
+                if not owners:
+                    round_.unresolved.append(f"{problem.describe()} (değişen satırın sahibi "
+                                             "bulunamadı)")
+                for unit, result in owners:
+                    target = to_drop if result.origin in ("template", "user") else to_repair
+                    target.setdefault(id(unit), (unit, result, []))[2].append(problem)
+            elif owners:
+                for unit, result in owners:
+                    if result.status == "ready" and result.origin in ("template", "user"):
+                        # Şablon bu satırı düzeltemedi: hata yeni bir birime
+                        new_units[problem.error].append((problem, location))
+                        break
+                    to_repair.setdefault(id(unit), (unit, result, []))[2].append(problem)
+            else:
+                new_units[problem.error].append((problem, location))
+
+        # 2. Bozan şablonları / elle düzenlenmiş codemod'ları çıkar
+        for unit, result, unit_problems in to_drop.values():
+            if not any(p.regression for p in unit_problems):
+                # Şablonun (veya elle düzenlenmiş codemod'un) değiştirdiği satır hâlâ kırık ama
+                # bozan o değil (zaten kırıktı): codemod kalsın, hata yeni bir birime
+                for problem in unit_problems:
+                    loc = original_location(problem.file, problem.line, self.sources,
+                                            lambda f: (project / f).is_file())
+                    new_units[problem.error].append((problem, loc))
+                continue
+            self._ready = [item for item in self._ready if item[0] is not unit]
+            result.status, result.attempt = "failed", attempt
+            result.trigger = unit_problems[0].describe()
+            result.error = ("Doğrulamada testleri bozdu; bu düzeltmeden çıkarıldı"
+                            if result.origin == "template" else
+                            "Elle düzenlenmiş codemod doğrulamada başarısız; çıkarıldı")
+            round_.actions.append(f"çıkarıldı: {unit.change.symbol} ({result.origin}) - "
+                                  f"{unit_problems[0].describe()}")
+            round_.changed = True
+
+        # 3. LLM ile onar / yeni birim üret. İstemci sadece gerçekten soru sorulacaksa
+        # oluşturulur: önbellekte cevabı olan hatalar için API anahtarı gerekmez.
+        for unit, result, unit_problems in list(to_repair.values())[:MAX_REPAIRS]:
+            client = self._lazy.get()
+            if client is None:
+                round_.unresolved.append(f"{unit.change.symbol}: {unit_problems[0].describe()}"
+                                         f" ({self._lazy.error})")
+                continue
+            log(f"  Onarım: {unit.change.symbol} - {unit_problems[0].error[:80]}")
+            previous = next((s for u, s, _ in self._ready if u is unit), None)
+            feedback = problem_feedback(unit_problems, package, new_version, current_lines)
+            if previous is not None and previous.code:
+                feedback += f"\n\nYour previous codemod (it was applied):\n{previous.code}"
+            stored, error = self._ask_llm(unit, project, client, store, feedback)
+            self._update(unit, result, stored, error, attempt, unit_problems, round_,
+                         "onarıldı")
+        budget = MAX_REPAIRS - min(len(to_repair), MAX_REPAIRS)
+        for index, (error, items) in enumerate(new_units.items()):
+            if index >= budget:
+                round_.unresolved.append(f"{items[0][0].describe()} (bu turun LLM sınırı)")
+                continue
+            problems_here = [p for p, _ in items]
+            created = self._new_unit(items, package, old_version, new_version, attempt)
+            if created is None:
+                round_.unresolved.append(f"{items[0][0].describe()} (hedef satır yok)")
+                continue
+            unit, result = created
+            stored = None if self._refresh else store.load(unit.change, "llm")
+            result.cached = stored is not None
+            err = ""
+            if stored is None:
+                client = self._lazy.get()
+                if client is None:
+                    self._units.remove((unit, result))
+                    self.results.remove(result)
+                    round_.unresolved.append(f"{items[0][0].describe()} ({self._lazy.error})")
+                    continue
+                log(f"  Yeni codemod: {error[:80]}")
+                feedback = problem_feedback(problems_here, package, new_version, current_lines)
+                stored, err = self._ask_llm(unit, project, client, store, feedback)
+            elif stored.can_fix and stored.pattern:
+                self._expand(unit, result, stored.pattern)
+            if stored is not None and stored.can_fix and stored.pattern:
+                result.usages = len(unit.usages)
+                log(f"    Arama kalıbı {stored.pattern!r}: {len(unit.usages)} hedef satır")
+            self._update(unit, result, stored, err, attempt, problems_here, round_, "yeni")
+
+        fixes = self._finish(self._apply(project, self._ready))
+        return round_, fixes
+
+    def _new_unit(self, items, package: str, old_version: str, new_version: str, attempt: int):
+        """Etki analizinin kaçırdığı bir hata için yeni birim: hedef, hatanın olduğu satır."""
+        problem = items[0][0]
+        change = Change(
+            package=package, old_version=old_version, new_version=new_version,
+            kind=ChangeKind.SIGNATURE, symbol=f"{package} (doğrulama): {problem.error[:150]}",
+            new_symbol=None,
+            description=(f"After upgrading to {package} {new_version}, the project's tests fail "
+                         f"at the marked line(s) with: {problem.error}. The target position is "
+                         "the FIRST TOKEN of the failing line, not a specific node: select "
+                         "nodes with self.on_target_line(original_node) or "
+                         "self.contains_target(original_node). Tests stop at the first "
+                         "failure, so the same problem probably exists elsewhere in the "
+                         "project: also return search_pattern, a Python regular expression "
+                         "that matches every source line needing this fix (for example "
+                         "Field\\(.*\\bconst=). Your codemod is then also applied to those "
+                         "lines, so it must leave lines that do not need the fix unchanged."),
+            source="verify", confidence=0.5)
+        usages = []
+        seen = set()
+        for prob, location in items:
+            if location is None:
+                continue
+            # Satır bir codemod'un değiştirdiği bölgedeyse bölgenin ilk satırı
+            line = location.line or location.changed[0]
+            if (location.file, line) in seen:
+                continue
+            seen.add((location.file, line))
+            text = _read_lines(self._project, location.file)[line - 1]
+            usages.append(Usage(location.file, line, first_token_column(text), text.strip(),
+                                change, certain=True, via="verify", statement_line=line))
+        if not usages:
+            return None
+        unit = Unit(change, "llm", usages)
+        result = UnitResult(change, "llm", "failed", usages=len(usages), attempt=attempt,
+                            trigger=problem.describe())
+        self._units.append((unit, result))
+        self.results.append(result)
+        return unit, result
+
+    def _expand(self, unit: Unit, result: UnitResult | None, pattern: str) -> int:
+        """LLM'in arama kalıbıyla projedeki aynı sorunlu satırları da hedefe ekler."""
+        if len(pattern) > MAX_PATTERN_CHARS:
+            return 0
+        try:
+            regex = re.compile(pattern)
+        except re.error:
+            return 0
+        known = {(u.file, u.line) for u in unit.usages}
+        added = 0
+        for path in project_files(self._project):
+            relative = str(path.relative_to(self._project))
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            for number, text in enumerate(lines, start=1):
+                if len(text) > 1000 or (relative, number) in known or not regex.search(text):
+                    continue
+                unit.usages.append(Usage(relative, number, first_token_column(text),
+                                         text.strip(), unit.change, certain=True,
+                                         via="verify", statement_line=number))
+                known.add((relative, number))
+                added += 1
+                if added >= MAX_PATTERN_MATCHES:
+                    break
+            if added >= MAX_PATTERN_MATCHES:
+                break
+        if result is not None:
+            result.usages = len(unit.usages)
+        return added
+
+    def _update(self, unit, result, stored, error, attempt, problems, round_, verb) -> None:
+        result.attempt, result.trigger = attempt, problems[0].describe()
+        regression = any(p.regression for p in problems)
+        self._ready = [item for item in self._ready if item[0] is not unit] \
+            if (stored is not None or regression) else self._ready
+        if stored is None:
+            result.status, result.error = "failed", error
+            round_.unresolved.append(f"{unit.change.symbol}: {error[:160]}")
+            if regression:
+                round_.actions.append(f"çıkarıldı: {unit.change.symbol} (testleri bozuyordu, "
+                                      "onarılamadı)")
+                round_.changed = True
+            return
+        result.origin, result.explanation = stored.origin, stored.explanation
+        result.codemod_path = stored.path
+        if not stored.can_fix:
+            result.status, result.error = "manual", ""
+            round_.unresolved.append(f"{unit.change.symbol}: LLM elle düzeltilmeli dedi - "
+                                     f"{stored.explanation[:140]}")
+            if regression:
+                round_.changed = True
+            return
+        result.status, result.error = "ready", ""
+        self._ready.append((unit, stored, result))
+        round_.actions.append(f"{verb}: {unit.change.symbol} - {stored.explanation[:120]}")
+        round_.changed = True
 
     def patch(self) -> str:
         """Bütün dosyaların birleşik diff'i ('git apply' ile uygulanabilir)."""

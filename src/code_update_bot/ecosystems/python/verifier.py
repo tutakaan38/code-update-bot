@@ -136,10 +136,69 @@ def clean_environment(python: Path) -> dict[str, str]:
     return env
 
 
+FRAME_RE = re.compile(
+    r'^\s*File "(?P<p1>[^"]+)", line (?P<l1>\d+)'      # Python'un kendi traceback biçimi
+    r"|^(?P<p2>[^\s:\"<>][^:\n\"<>]*\.py):(?P<l2>\d+):",  # pytest: "pkg/x.py:21: in Header"
+    re.MULTILINE)
+ADDRESS_RE = re.compile(r" at 0x[0-9a-fA-F]+")
+
+
+def project_frames(text: str) -> list[tuple[str, int]]:
+    """Traceback'teki PROJE dosyası çerçeveleri (dıştan içe).
+
+    pytest yolları test klasörüne (kopyanın köküne) göre yazar: proje dosyaları göreli
+    ("pkg/x.py"), kütüphaneler kurulu oldukları yerden ("/.../site-packages/..." veya
+    "../../.cache/.../site-packages/...").
+    """
+    frames = []
+    for match in FRAME_RE.finditer(text):
+        path = match.group("p1") or match.group("p2")
+        line = int(match.group("l1") or match.group("l2"))
+        if path.startswith(("/", "..", "<")) or "site-packages" in path or ":\\" in path:
+            continue
+        frame = (path.replace("\\", "/"), line)
+        if not frames or frames[-1] != frame:
+            frames.append(frame)
+    return frames
+
+
+def error_line(text: str, fallback: str = "") -> str:
+    """Hatanın özeti: son 'E ...' bloğunun ilk dolu satırı (yoksa JUnit mesajının ilk satırı).
+
+    pytest bloğun içine boş 'E' satırları koyabilir:
+        E   pydantic.errors.PydanticUserError: `const` is removed, use `Literal` instead
+        E
+        E   For further information visit https://errors.pydantic.dev/...
+    Bunlar bloğu bölmez; özet ilk satırdır.
+    """
+    blocks: list[list[str]] = []
+    previous_was_e = False
+    for line in text.splitlines():
+        is_e = line == "E" or line.startswith(("E ", "E\t"))
+        if is_e:
+            if not previous_was_e:
+                blocks.append([])
+            content = line[1:].strip()
+            if content:
+                blocks[-1].append(content)
+        previous_was_e = is_e
+    filled = [block for block in blocks if block]
+    summary = filled[-1][0] if filled else (fallback.strip().splitlines() or [""])[0]
+    return ADDRESS_RE.sub("", summary).strip()[:300]
+
+
 def parse_junit(path: Path) -> tuple[dict[str, str], dict[str, str]]:
     """pytest --junitxml çıktısı -> (test kimliği -> sonuç, başarısız test -> kısa hata)."""
+    outcomes, messages, _, _ = parse_junit_details(path)
+    return outcomes, messages
+
+
+def parse_junit_details(path: Path):
+    """(sonuçlar, kısa mesajlar, hata satırları, proje çerçeveleri)."""
     outcomes: dict[str, str] = {}
     messages: dict[str, str] = {}
+    error_lines: dict[str, str] = {}
+    frames: dict[str, list[tuple[str, int]]] = {}
     root = ET.parse(path).getroot()
     for case in root.iter("testcase"):
         classname, name = case.get("classname", ""), case.get("name", "")
@@ -155,8 +214,11 @@ def parse_junit(path: Path) -> tuple[dict[str, str], dict[str, str]]:
                 outcome = "skipped"
         outcomes[test_id] = outcome
         if detail is not None:
-            messages[test_id] = _short_message(detail.get("message", ""), detail.text or "")
-    return outcomes, messages
+            text = detail.text or ""
+            messages[test_id] = _short_message(detail.get("message", ""), text)
+            error_lines[test_id] = error_line(text, detail.get("message", ""))
+            frames[test_id] = project_frames(text)
+    return outcomes, messages, error_lines, frames
 
 
 def _short_message(message: str, text: str) -> str:
@@ -190,7 +252,7 @@ def run_tests(python: Path, cwd: Path, args: list[str], label: str,
     try:
         if not junit.exists():
             raise FileNotFoundError(junit)
-        run.outcomes, run.messages = parse_junit(junit)
+        run.outcomes, run.messages, run.error_lines, run.frames = parse_junit_details(junit)
     except (OSError, ET.ParseError):
         # pytest hiç başlayamadı (pytest kurulu değil, conftest import hatası...)
         run.started = False
@@ -198,6 +260,7 @@ def run_tests(python: Path, cwd: Path, args: list[str], label: str,
         run.summary = run.summary or ("testler başlayamadı: " + (detail[-1] if detail else
                                                                    "çıktı yok"))
         run.messages[STARTUP_ERROR] = "\n".join(detail[-25:])[-MAX_MESSAGE_CHARS * 2:]
+        _startup_details(run, proc.stdout + "\n" + proc.stderr)
         return run
     finally:
         junit.unlink(missing_ok=True)
@@ -208,7 +271,15 @@ def run_tests(python: Path, cwd: Path, args: list[str], label: str,
         run.started = False  # iç hata / kullanım hatası (ör. conftest import edilemedi)
         detail = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
         run.messages[STARTUP_ERROR] = "\n".join(detail[-25:])[-MAX_MESSAGE_CHARS * 2:]
+        _startup_details(run, proc.stdout + "\n" + proc.stderr)
     return run
+
+
+def _startup_details(run: TestRun, output: str) -> None:
+    run.error_lines[STARTUP_ERROR] = error_line(output, run.summary)
+    run.frames[STARTUP_ERROR] = project_frames(output)
+    if run.summary.startswith("testler başlayamadı") or not run.summary:
+        run.summary = f"testler başlayamadı: {run.error_lines[STARTUP_ERROR]}"
 
 
 # --------------------------------------------------------------------------------------
@@ -262,6 +333,11 @@ def compare_type_errors(before: list[tuple], after: list[tuple]) -> tuple[list[s
 def classify_tests(baseline: TestRun, before: TestRun, after: TestRun,
                    result: VerificationResult) -> None:
     base_failing, before_failing = baseline.failing(), before.failing()
+    if not before.started:
+        # Yeni sürümde testler hiç başlayamadı (ör. conftest import hatası): hepsi yükseltme
+        # yüzünden kırık sayılır. Yoksa düzeltmeden sonra kırık kalan her test
+        # "düzeltmenin bozduğu" görünürdü.
+        before_failing = set(baseline.outcomes) | set(after.outcomes)
     for test_id in sorted(after.outcomes):
         outcome = after.outcomes[test_id]
         if outcome in ("failed", "error"):
@@ -271,7 +347,7 @@ def classify_tests(baseline: TestRun, before: TestRun, after: TestRun,
                 result.still_failing.append(test_id)
             else:
                 result.regressions.append(test_id)
-        elif test_id in before_failing and test_id not in base_failing:
+        elif outcome == "passed" and test_id in before_failing and test_id not in base_failing:
             result.fixed.append(test_id)
 
 
@@ -310,7 +386,10 @@ class PythonVerifier(Verifier):
     def verify(self, project: Path, changes: dict[str, str], *, python: Path | None,
                package: str, new_version: str, old_version: str | None = None,
                test_args: list[str] | None = None, keep: bool = False,
-               progress=None) -> VerificationResult:
+               progress=None, previous: VerificationResult | None = None
+               ) -> VerificationResult:
+        """previous: aynı proje için önceki doğrulama (döngünün sonraki denemeleri). Eski
+        sürüm ve düzeltmesiz yeni sürüm sonuçları değişmez; tekrar çalıştırılmaz."""
         log = progress or (lambda message: None)
         project = project.resolve()
         if python is None:
@@ -339,8 +418,13 @@ class PythonVerifier(Verifier):
             log(f"İzole kopya: {copy}")
 
             # 2. eski sürüm
-            log("Testler: eski sürüm (projenin bugünkü ortamı)")
-            result.baseline = run_tests(python, copy, args, LABELS["baseline"])
+            reuse = previous is not None and previous.baseline is not None \
+                and previous.before is not None
+            if reuse:
+                result.baseline = previous.baseline
+            else:
+                log("Testler: eski sürüm (projenin bugünkü ortamı)")
+                result.baseline = run_tests(python, copy, args, LABELS["baseline"])
             if not result.baseline.started:
                 result.output = ("Testler projenin kendi ortamında bile çalışmadı: "
                                  f"{result.baseline.summary}")
@@ -354,8 +438,11 @@ class PythonVerifier(Verifier):
             link_project(env, find_project_install(python, project), project, copy)
 
             # 4. önce
-            log(f"Testler: {package} {new_version} (düzeltmesiz)")
-            result.before = run_tests(env.python, copy, args, LABELS["before"])
+            if reuse:
+                result.before = previous.before
+            else:
+                log(f"Testler: {package} {new_version} (düzeltmesiz)")
+                result.before = run_tests(env.python, copy, args, LABELS["before"])
             files = sorted(f for f in changes if f.endswith(".py"))
             type_before = self._typecheck(env.python, copy, files, result)
 

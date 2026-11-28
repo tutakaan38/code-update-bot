@@ -41,6 +41,9 @@ class StoredCodemod:
     model: str = ""  # LLM ise hangi model; şablonsa şablon adı
     created: str = ""
     path: str = ""  # .py dosyası (can_fix False ise boş)
+    # Doğrulamadan doğan codemod'larda: aynı düzeltmenin gerektiği satırları bulan düzenli
+    # ifade (LLM yazar; projedeki diğer yerler bununla hedeflenir)
+    pattern: str = ""
 
 
 def _digest(text: str) -> str:
@@ -89,13 +92,14 @@ class CodemodStore:
         return stored
 
     def save(self, change: Change, unit: str, *, origin: str, can_fix: bool,
-             explanation: str, code: str = "", model: str = "") -> StoredCodemod:
+             explanation: str, code: str = "", model: str = "",
+             pattern: str = "") -> StoredCodemod:
         key = self.key(change, unit)
         base = self._base(change, key)
         base.parent.mkdir(parents=True, exist_ok=True)
         stored = StoredCodemod(key, origin, can_fix, explanation, code, model,
                                datetime.now(UTC).isoformat(timespec="seconds"),
-                               str(base.with_suffix(".py")) if can_fix else "")
+                               str(base.with_suffix(".py")) if can_fix else "", pattern)
         if can_fix:
             header = (f"# Code Update Bot codemod: {change.symbol} ({change.kind.value})\n"
                       f"# {change.package} {change.old_version} -> {change.new_version}\n"

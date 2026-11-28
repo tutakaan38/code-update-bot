@@ -162,6 +162,12 @@ class TestRun:
     summary: str = ""  # "2 failed, 445 passed, 4 skipped in 9.06s"
     outcomes: dict[str, str] = field(default_factory=dict)  # test kimliği -> passed/failed/...
     messages: dict[str, str] = field(default_factory=dict)  # başarısız test -> kısa hata
+    # Başarısız test -> hatanın son satırı ("ArgumentError: Strings are not accepted ...")
+    error_lines: dict[str, str] = field(default_factory=dict)
+    # Başarısız test -> traceback'teki proje dosyası çerçeveleri [(dosya, satır), ...]
+    # (dıştan içe; sonuncusu hatanın projede en derin yeri). Doğrulama döngüsü bunlarla
+    # hatanın hangi satırdan kaynaklandığını bulur.
+    frames: dict[str, list[tuple[str, int]]] = field(default_factory=dict)
 
     def failing(self) -> set[str]:
         return {t for t, outcome in self.outcomes.items() if outcome in ("failed", "error")}

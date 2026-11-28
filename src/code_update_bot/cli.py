@@ -34,6 +34,7 @@ from .ecosystems import ECOSYSTEMS
 from .ecosystems.python.codemod import unified_diff
 from .ecosystems.python.coverage_map import default_python
 from .ecosystems.python.environment import version_mismatch
+from .ecosystems.python.repair import collect_problems
 from .models import Change, ChangeKind, OutdatedDependency, UpgradeStatus, Usage
 
 
@@ -127,6 +128,10 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="pytest'e verilecek ek argümanlar (tek metin, ör. \"tests -x\")")
     verify.add_argument("--keep", action="store_true",
                         help="izole kopyayı silme (incelemek için yolu yazdırılır)")
+    verify.add_argument("--max-attempts", type=int, default=3, metavar="N",
+                        help="doğrulama döngüsü: başarısız olursa hatalar LLM'e geri verilir ve "
+                             "düzeltme yeniden doğrulanır; en fazla N doğrulama (varsayılan 3, "
+                             "1: döngü yok)")
     p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
     add_ecosystem(p)
 
@@ -290,27 +295,58 @@ def _codemod(eco, args) -> int:
     results = getattr(generator, "results", [])
     skipped = getattr(generator, "skipped", [])
 
-    # Dosya -> (önce, sonra): codemod'lar + bağımlılık satırı
-    files = dict(getattr(generator, "sources", {}))
-    deps = None if args.no_dependency_update else _dependency_update(eco, args, project, files)
-    if deps is not None:
-        for file, after in deps.files.items():
-            files[file] = ((project / file).read_text(encoding="utf-8"), after)
+    files, deps = _collect_files(eco, args, project, generator)
+    verification, attempts = None, []
+    if args.verify:
+        _log("Doğrulama: testler proje kodunu ve yeni kütüphaneyi çalıştırır.")
+        python = _python_for(args, project)
+
+        def verify(previous):
+            return eco.verifier.verify(
+                project, {file: after for file, (_, after) in files.items()},
+                python=python, package=args.package, new_version=args.new,
+                old_version=args.old, test_args=shlex.split(args.test_args), keep=args.keep,
+                progress=_log, previous=previous)
+
+        verification = verify(None)
+        attempts.append({"attempt": 1, "verification": verification, "round": None})
+        best = (_score(verification), 1, verification,
+                generator.snapshot() if hasattr(generator, "snapshot") else None)
+        while (not verification.success and len(attempts) < args.max_attempts
+               and hasattr(generator, "repair") and verification.after is not None):
+            problems = collect_problems(verification)
+            if not problems:
+                break
+            number = len(attempts) + 1
+            _log(f"Doğrulama döngüsü: deneme {number}/{args.max_attempts}, "
+                 f"{len(problems)} sorun ele alınıyor")
+            round_, fixes = generator.repair(problems, attempt=number, package=args.package,
+                                             old_version=args.old, new_version=args.new,
+                                             progress=_log)
+            if not round_.changed:
+                attempts[-1]["stopped"] = "düzeltme değişmedi (ele alınabilecek sorun kalmadı)"
+                attempts[-1]["round"] = round_
+                break
+            files, deps = _collect_files(eco, args, project, generator)
+            verification = verify(verification)
+            attempts.append({"attempt": number, "verification": verification, "round": round_})
+            # Eşitlikte sonraki deneme: aynı puandaki sonraki deneme daha fazla düzeltme içerir
+            # (ör. testler yine başlayamıyor ama hata bir sonraki satıra ilerlemiş)
+            if _score(verification) <= best[0]:
+                best = (_score(verification), number, verification, generator.snapshot())
+        if best[1] != len(attempts):
+            # Son deneme daha kötü: en iyi denemenin düzeltmesine dön
+            fixes = generator.restore(best[3])
+            files, deps = _collect_files(eco, args, project, generator)
+            verification = best[2]
+        attempts_best = best[1]
+        for fix in fixes:
+            fix.verified = verification.success
     patch = "".join(unified_diff(before, after, file)
                     for file, (before, after) in sorted(files.items()))
     if args.patch:
         args.patch.write_text(patch, encoding="utf-8")
-
-    verification = None
-    if args.verify:
-        _log("Doğrulama: testler proje kodunu ve yeni kütüphaneyi çalıştırır.")
-        verification = eco.verifier.verify(
-            project, {file: after for file, (_, after) in files.items()},
-            python=_python_for(args, project), package=args.package, new_version=args.new,
-            old_version=args.old, test_args=shlex.split(args.test_args), keep=args.keep,
-            progress=_log)
-        for fix in fixes:
-            fix.verified = verification.success
+    results = getattr(generator, "results", [])
 
     if args.json:
         print(json.dumps({
@@ -321,7 +357,8 @@ def _codemod(eco, args) -> int:
                 "status": r.status, "origin": r.origin, "cached": r.cached,
                 "explanation": r.explanation, "codemod": r.codemod_path, "error": r.error,
                 "usages": r.usages, "applied": r.applied, "conflicts": r.conflicts,
-                "errors": r.errors,
+                "errors": r.errors, "attempt": getattr(r, "attempt", 1),
+                "trigger": getattr(r, "trigger", ""),
             } for r in results],
             "skipped": [{"file": u.file, "line": u.line, "symbol": u.change.symbol,
                          "reason": reason} for u, reason in skipped],
@@ -331,6 +368,7 @@ def _codemod(eco, args) -> int:
                       for f in fixes],
             "dependencies": asdict(deps) if deps else None,
             "verification": _verification_dict(verification) if verification else None,
+            "attempts": [_attempt_dict(a) for a in attempts],
             "patch": patch,
         }, ensure_ascii=False, indent=2))
         return 0 if verification is None or verification.success else 1
@@ -339,7 +377,11 @@ def _codemod(eco, args) -> int:
           f"{len(results)} codemod birimi\n")
     for r in results:
         source = ORIGIN_TEXT.get(r.origin, r.method) + (", önbellekten" if r.cached else "")
+        if getattr(r, "attempt", 1) > 1:
+            source += f", deneme {r.attempt}"
         print(f"  [{UNIT_TEXT[r.status]}] {r.change.symbol}  ({source})")
+        if getattr(r, "trigger", ""):
+            print(f"      doğrulamadan: {r.trigger}")
         if r.status == "ready":
             extra = f", {r.conflicts} çakışma" if r.conflicts else ""
             print(f"      {r.applied}/{r.usages} kullanım düzeltildi{extra}")
@@ -367,6 +409,8 @@ def _codemod(eco, args) -> int:
           + (f" + {dep_files} bağımlılık dosyası." if dep_files else "."), end=" ")
     print("Proje dosyaları DEĞİŞTİRİLMEDİ.")
     if verification is not None:
+        if len(attempts) > 1 or attempts[0].get("round") is not None:
+            _print_attempts(attempts, attempts_best, args)
         _print_verification(verification, args)
     if args.diff and patch:
         print("\n" + patch)
@@ -376,6 +420,66 @@ def _codemod(eco, args) -> int:
     elif not args.diff and patch:
         print("Değişiklikleri görmek için --diff, kaydetmek için --patch DOSYA.")
     return 0 if verification is None or verification.success else 1
+
+
+def _collect_files(eco, args, project: Path, generator):
+    """Dosya -> (önce, sonra): codemod'lar + bağımlılık satırı."""
+    files = dict(getattr(generator, "sources", {}))
+    deps = None if args.no_dependency_update else _dependency_update(eco, args, project, files)
+    if deps is not None:
+        for file, after in deps.files.items():
+            files[file] = ((project / file).read_text(encoding="utf-8"), after)
+    return files, deps
+
+
+def _score(v) -> tuple:
+    """Doğrulama sonucunun kötülüğü (küçük daha iyi): döngü en iyi denemeyi seçer."""
+    if v.after is None or not v.after.started:
+        return (1, 1, 10**9, 10**9, 10**9)
+    return (0 if v.success else 1, 0, len(v.regressions), len(v.still_failing),
+            len(v.type_errors_added))
+
+
+def _attempt_line(v) -> str:
+    if v.after is None:
+        return v.output.splitlines()[0][:120] if v.output else "doğrulanamadı"
+    if not v.after.started:
+        error = next(iter(v.after.error_lines.values()), "")
+        return "testler başlayamadı" + (f": {error[:110]}" if error else "")
+    return (f"hâlâ kırık {len(v.still_failing)}, düzeltmenin bozduğu {len(v.regressions)}, "
+            f"düzelen {len(v.fixed)}" + (f", yeni tip hatası {len(v.type_errors_added)}"
+                                          if v.type_errors_added else ""))
+
+
+def _print_attempts(attempts: list[dict], best: int, args) -> None:
+    print(f"\nDoğrulama döngüsü (en fazla {args.max_attempts} deneme):")
+    for item in attempts:
+        round_ = item["round"]
+        if round_ is not None and item["attempt"] > 1:
+            for action in round_.actions:
+                print(f"    {action}")
+        print(f"  Deneme {item['attempt']}: {_attempt_line(item['verification'])}")
+        if item.get("stopped"):
+            print(f"    Döngü durdu: {item['stopped']}")
+            for problem in round_.unresolved[:5] if round_ else []:
+                print(f"      - {problem}")
+        elif round_ is not None and round_.unresolved and item["attempt"] > 1:
+            print("    Ele alınamayanlar:")
+            for problem in round_.unresolved[:5]:
+                print(f"      - {problem}")
+    if best != len(attempts):
+        print(f"  Sonraki denemeler daha iyi sonuç vermedi: deneme {best}'in düzeltmesi "
+              "kullanıldı.")
+
+
+def _attempt_dict(item: dict) -> dict:
+    round_ = item["round"]
+    v = item["verification"]
+    return {"attempt": item["attempt"], "summary": _attempt_line(v), "success": v.success,
+            "still_failing": len(v.still_failing), "regressions": len(v.regressions),
+            "fixed": len(v.fixed), "stopped": item.get("stopped", ""),
+            "actions": round_.actions if round_ else [],
+            "unresolved": round_.unresolved if round_ else []}
 
 
 def _dependency_update(eco, args, project: Path, files: dict):

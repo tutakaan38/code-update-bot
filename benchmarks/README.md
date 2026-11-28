@@ -152,3 +152,23 @@ uv run code-update-bot codemod benchmarks/repos/<proje> <kütüphane> <eski> <ye
   bot doğruladığı sürümü alt sınır yapıyor), `>=0.8.0` → `>=2.0.25`, `>= 1.0` → `>= 2.0.25`
   (iki dosyada).
 - Süre: proje başına 17–42 sn (ortam önbellekteyken).
+
+## Doğrulama döngüsü denemesi: openapi-python-client (28 Kasım 2026)
+
+LLM cevapları bu denemede **elle yazıldı** (ortamda API anahtarı yoktu): döngünün LLM'e
+gönderdiği her istem kaydedildi ve bir LLM'in vereceği makul cevap yazıldı. Döngünün mekanizması
+(hatadan satır bulma, LLM'e geri bildirim, arama kalıbıyla genişletme, yeniden doğrulama) gerçekten
+çalıştı; gerçek Claude ile deneme ayrıca yapılmalı.
+
+| Deneme | Sonuç | Döngünün yaptığı |
+|---|---|---|
+| 1 | Testler başlayamadı: `const is removed, use Literal instead` (header.py:21) | Etki analizinde olmayan bu satır için yeni codemod istendi; arama kalıbı (`Field\(.*\bconst\s*=`) aynı hatayı 22. satırda da buldu |
+| 2 | Testler başlayamadı: `Field 'name' ... overridden by a non-annotated attribute` (header.py:7) | Yeni codemod: tip açıklaması ekleme; kalıp 3 satır buldu |
+| 3 | 306 test geçti, 139 kırık, **0 bozulan** | (3 deneme sınırı) |
+
+- header.py'deki iki satırın sonucu upstream'in (v0.15.1) yazdığıyla birebir aynı:
+  `name: str = Field(default="")`, `param_in: ParameterLocation = Field(default=..., alias="in")`.
+- 5 LLM çağrısı: 3'ü ilk üretimde (Extra, Config, dict: bu denemede cevap yazılmadı), 2'si döngüde.
+- Süre: 77 sn (ortam önbellekteyken; eski ve yeni sürüm testleri bir kez çalıştı).
+- Kalan 139 test büyük ölçüde `class Config` → `model_config` dönüşümüne bağlı (ilk üretimdeki
+  Config birimi: gerçek LLM ile ele alınacak).
