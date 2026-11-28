@@ -213,3 +213,40 @@ class RiskReport:
     fixes: list[Fix] = field(default_factory=list)
     behavior_diffs: list[str] = field(default_factory=list)
     level: RiskLevel = RiskLevel.LOW
+
+
+@dataclass
+class BehaviorDiff:
+    """Diferansiyel testte aynı girdiye iki sürümün verdiği farklı sonuç."""
+
+    kind: str  # result_changed | now_raises | no_longer_raises | exception_changed
+    input: str  # JSON
+    old: str  # eski sürümün sonucu (veya "HataTürü: mesaj")
+    new: str
+
+
+@dataclass
+class FunctionComparison:
+    """Bir fonksiyonun / sınıfın eski ve yeni sürümdeki davranış karşılaştırması."""
+
+    function: str  # "pkg.modul.fonksiyon" veya "pkg.modul.Sinif"
+    file: str
+    line: int
+    status: str  # same | different | nondeterministic | error | untestable
+    reason: str = ""
+    inputs: int = 0
+    strategy: str = ""  # girdiler nereden: llm | annotations
+    changes: list[str] = field(default_factory=list)  # içindeki değişen API'ler
+    kind: str = "function"  # function | class
+    differences: int = 0
+    kinds: dict[str, int] = field(default_factory=dict)  # fark türü -> sayı
+    examples: list[BehaviorDiff] = field(default_factory=list)  # en fazla 5
+
+
+@dataclass
+class DifferentialResult:
+    functions: list[FunctionComparison] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)  # aday olmayanlar ve sebepleri
+    notes: list[str] = field(default_factory=list)
+    workdir: str = ""
+

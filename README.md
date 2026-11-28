@@ -91,7 +91,25 @@ doğrulanır (varsayılan en fazla 3 doğrulama, `--max-attempts N`):
 - En iyi denemenin düzeltmesi kullanılır; düzeltme değişmiyorsa döngü durur. Hatadan doğan
   codemod'lar da önbelleğe yazılır: aynı hata başka bir projede LLM'e sorulmadan düzelir.
 
-Doğrulanamazsa çıkış kodu 1'dir (CI'da kullanılabilir). Testler proje kodunu ve yeni kütüphaneyi
+Doğrulanamazsa çıkış kodu 1'dir (CI'da kullanılabilir).
+
+**Diferansiyel test (`--difftest`):** Testlerin yakalamadığı sessiz davranış değişikliklerini
+arar. Değişen API'leri kullanan saf fonksiyonlar ve sınıflar (ör. pydantic modelleri) aynı
+girdilerle eski sürüm + orijinal kod ve yeni sürüm + düzeltilmiş kod altında çağrılır; sonuçlar
+karşılaştırılır (sonuç değişti / artık hata veriyor / artık hata vermiyor / hata türü değişti).
+
+- Adaylar: kullanımı içeren modül fonksiyonları, staticmethod/classmethod'lar ve sınıflar
+  (`Sinif(**veri)`); dosya, ağ, zaman, rastgelelik veya veritabanı kullananlar elenir.
+- Girdiler botun ortamında Hypothesis ile, sabit tohumla üretilir ve düz veridir (JSON): iki
+  ortamda birebir aynı girdi. Stratejileri LLM yazar (sadece `st.*` ifadeleri, AST ile denetlenir;
+  önbelleğe alınır); LLM yoksa tip açıklamalarından türetilir.
+- Eski sürümde iki kez çağrılıp sonucu değişen fonksiyonlar (deterministik olmayan) karşılaştırma
+  dışı kalır; tek çağrı 2 sn ile sınırlı.
+
+```bash
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --difftest
+uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm --difftest --difftest-examples 50
+``` Testler proje kodunu ve yeni kütüphaneyi
 **çalıştırır**; sadece güvendiğiniz projelerde kullanın. API anahtarı, token gibi gizli ortam
 değişkenleri test sürecine geçirilmez.
 

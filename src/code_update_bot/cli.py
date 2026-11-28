@@ -128,6 +128,12 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="pytest'e verilecek ek argümanlar (tek metin, ör. \"tests -x\")")
     verify.add_argument("--keep", action="store_true",
                         help="izole kopyayı silme (incelemek için yolu yazdırılır)")
+    verify.add_argument("--difftest", action="store_true",
+                        help="diferansiyel test: etkilenen saf fonksiyon ve sınıfları aynı "
+                             "girdilerle eski sürüm (orijinal kod) ve yeni sürüm (düzeltilmiş "
+                             "kod) altında çağırıp sonuçları karşılaştır (proje kodu çalışır!)")
+    verify.add_argument("--difftest-examples", type=int, default=30, metavar="N",
+                        help="diferansiyel testte fonksiyon başına girdi sayısı (varsayılan 30)")
     verify.add_argument("--max-attempts", type=int, default=3, metavar="N",
                         help="doğrulama döngüsü: başarısız olursa hatalar LLM'e geri verilir ve "
                              "düzeltme yeniden doğrulanır; en fazla N doğrulama (varsayılan 3, "
@@ -342,6 +348,14 @@ def _codemod(eco, args) -> int:
         attempts_best = best[1]
         for fix in fixes:
             fix.verified = verification.success
+    differential = None
+    if args.difftest and eco.difftester is not None:
+        _log("Diferansiyel test: proje kodu ve yeni kütüphane çalışır.")
+        differential = eco.difftester.compare(
+            project, usages, {file: after for file, (_, after) in files.items()},
+            python=_python_for(args, project), package=args.package, old_version=args.old,
+            new_version=args.new, llm=None if args.no_llm else factory,
+            examples=args.difftest_examples, keep=args.keep, progress=_log)
     patch = "".join(unified_diff(before, after, file)
                     for file, (before, after) in sorted(files.items()))
     if args.patch:
@@ -369,6 +383,7 @@ def _codemod(eco, args) -> int:
             "dependencies": asdict(deps) if deps else None,
             "verification": _verification_dict(verification) if verification else None,
             "attempts": [_attempt_dict(a) for a in attempts],
+            "differential": asdict(differential) if differential else None,
             "patch": patch,
         }, ensure_ascii=False, indent=2))
         return 0 if verification is None or verification.success else 1
@@ -412,6 +427,8 @@ def _codemod(eco, args) -> int:
         if len(attempts) > 1 or attempts[0].get("round") is not None:
             _print_attempts(attempts, attempts_best, args)
         _print_verification(verification, args)
+    if differential is not None:
+        _print_differential(differential, args)
     if args.diff and patch:
         print("\n" + patch)
     if args.patch:
@@ -420,6 +437,54 @@ def _codemod(eco, args) -> int:
     elif not args.diff and patch:
         print("Değişiklikleri görmek için --diff, kaydetmek için --patch DOSYA.")
     return 0 if verification is None or verification.success else 1
+
+
+DIFF_KIND_TEXT = {
+    "result_changed": "sonuç değişti", "now_raises": "artık hata veriyor",
+    "no_longer_raises": "artık hata vermiyor", "exception_changed": "hata türü değişti",
+}
+
+
+def _print_differential(result, args) -> None:
+    print(f"\nDavranış karşılaştırması (diferansiyel test): eski sürüm + orijinal kod / "
+          f"{args.package} {args.new} + düzeltme")
+    groups: dict[str, list] = {}
+    for item in result.functions:
+        groups.setdefault(item.status, []).append(item)
+    for item in groups.get("different", []):
+        kind = "sınıf" if item.kind == "class" else "fonksiyon"
+        if item.kinds:
+            what = ", ".join(f"{count} girdide {DIFF_KIND_TEXT.get(k, k)}"
+                             for k, count in sorted(item.kinds.items(), key=lambda kv: -kv[1]))
+            print(f"  [FARK] {item.function} ({kind}, {item.file}:{item.line}): "
+                  f"{item.inputs} girdinin {what}")
+        else:
+            print(f"  [FARK] {item.function} ({kind}): {item.reason}")
+        for example in item.examples[:2]:
+            print(f"      girdi: {example.input[:150]}")
+            print(f"      eski:  {' '.join(example.old.split())[:150]}")
+            print(f"      yeni:  {' '.join(example.new.split())[:150]}")
+    same = groups.get("same", [])
+    if same:
+        names = ", ".join(i.function.rsplit(".", 1)[-1] for i in same[:8])
+        more = f" ve {len(same) - 8} tane daha" if len(same) > 8 else ""
+        print(f"  [aynı] {len(same)} fonksiyon/sınıf: {names}{more}")
+        for item in same:
+            if item.reason:
+                print(f"      {item.function.rsplit('.', 1)[-1]}: {item.reason}")
+    for status, title in (("nondeterministic", "deterministik değil"), ("error", "hata"),
+                          ("untestable", "denenemedi")):
+        for item in groups.get(status, []):
+            print(f"  [{title}] {item.function}: {item.reason[:160]}")
+    if not result.functions and not result.notes:
+        print("  Karşılaştırılacak fonksiyon yok.")
+    for note in result.notes:
+        print(f"  Not: {note}")
+    if result.skipped:
+        print(f"  Aday olmayan {len(result.skipped)} fonksiyon/sınıf (saf değil, örnek "
+              "gerektiriyor...): --json ile listelenir")
+    if result.workdir:
+        print(f"  Kopyalar korundu: {result.workdir}")
 
 
 def _collect_files(eco, args, project: Path, generator):

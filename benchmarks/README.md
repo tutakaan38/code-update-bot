@@ -172,3 +172,26 @@ gönderdiği her istem kaydedildi ve bir LLM'in vereceği makul cevap yazıldı.
 - Süre: 77 sn (ortam önbellekteyken; eski ve yeni sürüm testleri bir kez çalıştı).
 - Kalan 139 test büyük ölçüde `class Config` → `model_config` dönüşümüne bağlı (ilk üretimdeki
   Config birimi: gerçek LLM ile ele alınacak).
+
+## Diferansiyel test denemesi (28 Kasım 2026)
+
+`--difftest` dört projede denendi. openapi-python-client'ta düzeltme olarak doğrulama döngüsünün
+ürettiği yama kullanıldı (const ve tip açıklaması); diğerlerinde sadece şablonlar (`--no-llm`).
+
+| Proje | Aday | Sonuç |
+|---|---|---|
+| openapi-python-client | 20 şema modeli | **3 sınıfta davranış farkı**, 17 aynı (LLM'siz: 3 sınıf denenemedi; elle yazılmış LLM stratejileriyle hepsi denendi) |
+| pydantic-yaml | 3 | `semver` isteğe bağlı paketi proje ortamında kurulu değil (2), 1 sınıf düz veriyle üretilemiyor |
+| flask-sqlalchemy | 1 | aynı, ama bütün girdiler aynı sonucu verdi: değişen koda ulaşılmamış olabilir |
+| sqlalchemy-mixins | 1 | aynı |
+
+openapi-python-client'ta bulunan farklar (testler bunları yakalamıyor):
+
+- `Reference(ref="")`: pydantic 1'de çalışıyor, 2'de `ValidationError: $ref Field required`.
+  Sebep: `Config.allow_population_by_field_name` pydantic 2'de `populate_by_name` oldu; eski ad
+  artık etkisiz. Alan adıyla model oluşturma sessizce bozuldu.
+- `Components()` ve `OpenAPI(...)`: pydantic 2'de `... is not fully defined; you should define
+  PathItem, then call model_rebuild()`. İleriye dönük referanslar elle tamamlanmalı.
+
+SQLAlchemy projelerinde aday az: etkilenen kodun neredeyse tamamı veritabanı oturumu veya örnek
+gerektiriyor (bilinçli olarak elenir). Süre: proje başına birkaç saniye (ortam önbellekteyken).

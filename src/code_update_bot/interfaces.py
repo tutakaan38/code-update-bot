@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from .models import (
     Change,
     DependencyUpdate,
+    DifferentialResult,
     Fix,
     OutdatedDependency,
     Usage,
@@ -103,6 +104,19 @@ class Verifier(ABC):
         """
 
 
+class DifferentialTester(ABC):
+    @abstractmethod
+    def compare(self, project: Path, usages: list[Usage], changes: dict[str, str], *,
+                python: Path | None, package: str, old_version: str, new_version: str,
+                llm=None, examples: int = 30, keep: bool = False,
+                progress=None) -> DifferentialResult:
+        """Etkilenen saf fonksiyonları aynı girdilerle eski sürüm (orijinal kod) ve yeni sürüm
+        (düzeltilmiş kod) altında çağırıp sonuçları karşılaştırır. Proje dosyalarına YAZMAZ.
+
+        changes: düzeltilmiş dosyalar (yol -> içerik). llm: girdi stratejileri için LLM
+        istemcisi döndüren fonksiyon (None: tip açıklamalarından)."""
+
+
 @dataclass(frozen=True)
 class Ecosystem:
     """Bir dilin (Python, Node) bütün bileşenlerini bir arada tutar."""
@@ -113,3 +127,4 @@ class Ecosystem:
     analyzer: ImpactAnalyzer
     codemods: CodemodGenerator
     verifier: Verifier
+    difftester: DifferentialTester | None = None
