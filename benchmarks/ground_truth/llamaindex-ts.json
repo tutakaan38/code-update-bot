@@ -1,0 +1,208 @@
+{
+  "project": "llamaindex-ts",
+  "library": "openai",
+  "from": "3.3.0",
+  "to": "4.0.0",
+  "method": "Upstream geçiş commit'i (b0bb4108a8 -> ac69adba7a): eski dosyada değişen/silinen her blok bir madde (line-end_line); sadece ekleme yapılan yerlerde bir üstteki satır. Testler, kilit dosyaları, package.json ve yorum satırları hariç.",
+  "items": [
+    {
+      "file": "src/Embedding.ts",
+      "line": 228,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const { data } = await this.session.openai.createEmbedding({",
+      "source": "upstream"
+    },
+    {
+      "file": "src/Embedding.ts",
+      "line": 233,
+      "api": "openai",
+      "kind": "removed",
+      "note": "return data.data[0].embedding;",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/CallbackManager.ts",
+      "line": 1,
+      "api": "openai",
+      "kind": "removed",
+      "note": "import { ChatCompletionResponseMessageRoleEnum } from \"openai\";",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/CallbackManager.ts",
+      "line": 32,
+      "api": "openai",
+      "kind": "removed",
+      "note": "content?: string;",
+      "source": "upstream",
+      "end_line": 33
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 1,
+      "api": "openai",
+      "kind": "removed",
+      "note": "[altına satır eklendi] import { globalsHelper } from \"../../GlobalsHelper\";",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 3,
+      "api": "openai",
+      "kind": "removed",
+      "note": "import { StreamToken } from \"../CallbackManager\";",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 10,
+      "api": "openai",
+      "kind": "removed",
+      "note": "response: any;",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 18,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const stream = __astreamCompletion(response.data as any);",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 21,
+      "api": "openai",
+      "kind": "removed",
+      "note": "for await (const message of stream) {",
+      "source": "upstream",
+      "end_line": 23
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 27,
+      "api": "openai",
+      "kind": "removed",
+      "note": "[altına satır eklendi] }",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 29,
+      "api": "openai",
+      "kind": "removed",
+      "note": "onLLMStream?.({ event, index, token });",
+      "source": "upstream"
+    },
+    {
+      "file": "src/callbacks/utility/handleOpenAIStream.ts",
+      "line": 37,
+      "api": "openai",
+      "kind": "removed",
+      "note": "sources:",
+      "source": "upstream",
+      "end_line": 64
+    },
+    {
+      "file": "src/llm/LLM.ts",
+      "line": 3,
+      "api": "openai",
+      "kind": "removed",
+      "note": "import {",
+      "source": "upstream",
+      "end_line": 8
+    },
+    {
+      "file": "src/llm/LLM.ts",
+      "line": 87,
+      "api": "openai",
+      "kind": "removed",
+      "note": "): ChatCompletionRequestMessageRoleEnum {",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/LLM.ts",
+      "line": 106,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const baseRequestParams: CreateChatCompletionRequest = {",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/LLM.ts",
+      "line": 119,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const response = await this.session.openai.createChatCompletion(",
+      "source": "upstream",
+      "end_line": 125
+    },
+    {
+      "file": "src/llm/LLM.ts",
+      "line": 135,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const response = await this.session.openai.createChatCompletion(",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/LLM.ts",
+      "line": 139,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const content = response.data.choices[0].message?.content ?? \"\";",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/openai.ts",
+      "line": 1,
+      "api": "openai",
+      "kind": "removed",
+      "note": "import {",
+      "source": "upstream",
+      "end_line": 71
+    },
+    {
+      "file": "src/llm/openai.ts",
+      "line": 75,
+      "api": "openai",
+      "kind": "removed",
+      "note": "openai: OpenAIWrapper;",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/openai.ts",
+      "line": 86,
+      "api": "openai",
+      "kind": "removed",
+      "note": "const configuration = new Configuration({",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/openai.ts",
+      "line": 88,
+      "api": "openai",
+      "kind": "removed",
+      "note": "});",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/openai.ts",
+      "line": 90,
+      "api": "openai",
+      "kind": "removed",
+      "note": "this.openai = new OpenAIWrapper(configuration);",
+      "source": "upstream"
+    },
+    {
+      "file": "src/llm/openai.ts",
+      "line": 104,
+      "api": "openai",
+      "kind": "removed",
+      "note": "export * from \"openai\";",
+      "source": "upstream"
+    }
+  ],
+  "reviewed": []
+}

@@ -1,0 +1,59 @@
+{
+  "project": "agent-viewer",
+  "library": "express",
+  "from": "4.22.3",
+  "to": "5.2.1",
+  "method": "Upstream geçiş commit'i (ea61fcc171 -> 60eeb32a0b): eski dosyada değişen/silinen her blok bir madde (line-end_line); sadece ekleme yapılan yerlerde bir üstteki satır. Testler, kilit dosyaları, package.json ve yorum satırları hariç.",
+  "items": [
+    {
+      "file": "server/index.ts",
+      "line": 17,
+      "api": "express",
+      "kind": "behavior",
+      "note": "[altına satır eklendi] const app = express();",
+      "source": "upstream"
+    },
+    {
+      "file": "server/index.ts",
+      "line": 104,
+      "api": "express",
+      "kind": "behavior",
+      "note": "app.options('*', (_req, res) => {",
+      "source": "upstream"
+    },
+    {
+      "file": "server/index.ts",
+      "line": 215,
+      "api": "express",
+      "kind": "behavior",
+      "note": "let body = req.body;",
+      "source": "upstream"
+    },
+    {
+      "file": "server/index.ts",
+      "line": 600,
+      "api": "express",
+      "kind": "behavior",
+      "note": "const rawBody = (req as any).rawBody?.toString('utf-8') ?? JSON.stringify(req.body);",
+      "source": "upstream"
+    },
+    {
+      "file": "server/index.ts",
+      "line": 721,
+      "api": "express",
+      "kind": "behavior",
+      "note": "app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {",
+      "source": "upstream",
+      "end_line": 722
+    },
+    {
+      "file": "server/index.ts",
+      "line": 742,
+      "api": "express",
+      "kind": "behavior",
+      "note": "serverInstance = app.listen(port, () => {",
+      "source": "upstream"
+    }
+  ],
+  "reviewed": []
+}

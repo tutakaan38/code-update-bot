@@ -466,3 +466,46 @@ def test_dongu_llm_olmadan_durur(ortamlar, tmp_path, monkeypatch, capsys):
     assert kod == 1
     assert "Döngü durdu: düzeltme değişmedi" in cikti and "LLM kapalı" in cikti
     assert "Deneme 2" not in cikti  # boşuna yeniden doğrulanmadı
+
+
+def test_once_toplanamayan_testler_bozulan_sayilmaz():
+    # pydantic-yaml: yeni sürümde test modülleri import edilemiyordu (toplama hatası, modül
+    # düzeyinde). Düzeltme import'u giderince testler ilk kez çalışıyor: kırık olanlar "hâlâ
+    # kırık", geçenler "düzelen" sayılmalı, "düzeltmenin bozduğu" değil.
+    def calisma(**sonuclar):
+        return TestRun("x", outcomes={k.replace("__", "::"): v for k, v in sonuclar.items()})
+
+    eski = calisma(**{"p.test_a__t1": "passed", "p.test_a__t2": "passed",
+                      "p.test_b__t3": "passed"})
+    once = TestRun("x", outcomes={"p.test_a": "error", "p.test_b::t3": "passed"})
+    sonra = calisma(**{"p.test_a__t1": "passed", "p.test_a__t2": "failed",
+                       "p.test_b__t3": "passed"})
+    sonuc = VerificationResult(success=False, output="")
+    classify_tests(eski, once, sonra, sonuc)
+    assert sonuc.fixed == ["p.test_a::t1"]
+    assert sonuc.still_failing == ["p.test_a::t2"]
+    assert sonuc.regressions == []
+
+
+def test_toplanamayan_moduldeki_testler_kirik_sayilir_ve_en_iyi_deneme_secilmez():
+    # openapi-python-client, 30 Kasım: 4. deneme 4 test modülünü import edilemez yaptı; o
+    # modüllerin testleri sonuçta görünmediği için "hâlâ kırık" 139'dan 4'e düştü ve bu deneme
+    # 306 testi düzelten denemeye tercih edildi.
+    from code_update_bot.cli import _score
+
+    eski = TestRun("x", outcomes={"p.test_a::t1": "passed", "p.test_a::t2": "passed",
+                                  "p.test_b::t3": "passed"})
+    once = TestRun("x", started=False, outcomes={})
+    iyi = TestRun("x", outcomes={"p.test_a::t1": "passed", "p.test_a::t2": "passed",
+                                 "p.test_b::t3": "failed"})
+    kotu = TestRun("x", outcomes={"p.test_a": "error", "p.test_b": "error"})
+
+    sonuclar = []
+    for sonra in (iyi, kotu):
+        sonuc = VerificationResult(success=False, output="", after=sonra)
+        classify_tests(eski, once, sonra, sonuc)
+        sonuclar.append(sonuc)
+    assert sonuclar[0].fixed == ["p.test_a::t1", "p.test_a::t2"]
+    # toplanamayan modüllerin testleri kırık sayılıyor (modül satırları da)
+    assert {"p.test_a::t1", "p.test_a::t2", "p.test_b::t3"} <= set(sonuclar[1].still_failing)
+    assert _score(sonuclar[0]) < _score(sonuclar[1])

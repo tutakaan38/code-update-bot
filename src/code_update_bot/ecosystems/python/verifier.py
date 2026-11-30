@@ -331,24 +331,50 @@ def compare_type_errors(before: list[tuple], after: list[tuple]) -> tuple[list[s
 # --------------------------------------------------------------------------------------
 
 
+def _inside(test_id: str, groups: set[str]) -> bool:
+    """test_id, kümedeki bir modülün/sınıfın içinde mi? (toplama hatası modül düzeyinde
+    raporlanır: "paket.test_x" hatası, "paket.test_x::test_a" testini de kapsar)"""
+    return any(test_id.startswith((group + "::", group + "."))
+               for group in groups)
+
+
 def classify_tests(baseline: TestRun, before: TestRun, after: TestRun,
                    result: VerificationResult) -> None:
+    """Düzeltmeden sonraki her testi sınıflandırır.
+
+    Düzeltmesiz çalıştırmada hiç görünmeyen bir test, içinde bulunduğu modül o çalıştırmada
+    toplanamadıysa (import hatası) o zaman da çalışamamıştı: kırıksa "hâlâ kırık", geçiyorsa
+    "düzelen". Yoksa import hatasını gideren bir codemod, ilk kez çalışabilen testlerin
+    başarısız olanları yüzünden "test bozdu" görünür ve döngü en iyi denemeyi yanlış seçerdi
+    (pydantic-yaml, 30 Kasım). Düzeltmeden sonra ortaya çıkan YENİ bir toplama hatası ise hâlâ
+    "düzeltmenin bozduğu" sayılır.
+    """
     base_failing, before_failing = baseline.failing(), before.failing()
     if not before.started:
         # Yeni sürümde testler hiç başlayamadı (ör. conftest import hatası): hepsi yükseltme
-        # yüzünden kırık sayılır. Yoksa düzeltmeden sonra kırık kalan her test
-        # "düzeltmenin bozduğu" görünürdü.
+        # yüzünden kırık sayılır.
         before_failing = set(baseline.outcomes) | set(after.outcomes)
-    for test_id in sorted(after.outcomes):
-        outcome = after.outcomes[test_id]
+    uncollected = {t for t in before_failing if t not in after.outcomes}
+    # Düzeltmeden sonra toplanamayan modüllerin testleri sonuçta hiç görünmez: kırık say.
+    # Yoksa bir test modülünü import edilemez yapan deneme "daha az kırık test" gösterir ve
+    # en iyi deneme sanılır (openapi-python-client, 30 Kasım: 306 düzelen -> 0).
+    outcomes = dict(after.outcomes)
+    broken_modules = {t for t, o in after.outcomes.items() if o == "error" and "::" not in t}
+    for test_id in baseline.outcomes:
+        if test_id not in outcomes and _inside(test_id, broken_modules):
+            outcomes[test_id] = "error"
+    for test_id in sorted(outcomes):
+        outcome = outcomes[test_id]
+        was_failing = test_id in before_failing or (
+            test_id not in before.outcomes and _inside(test_id, uncollected))
         if outcome in ("failed", "error"):
             if test_id in base_failing:
                 result.preexisting.append(test_id)
-            elif test_id in before_failing:
+            elif was_failing:
                 result.still_failing.append(test_id)
             else:
                 result.regressions.append(test_id)
-        elif outcome == "passed" and test_id in before_failing and test_id not in base_failing:
+        elif outcome == "passed" and was_failing and test_id not in base_failing:
             result.fixed.append(test_id)
 
 

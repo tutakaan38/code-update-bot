@@ -11,6 +11,7 @@ dependencies = [
     "griffe>=2",
     "hypothesis>=6.100",
     "libcst>=1.5",
+    "node-semver>=0.9.1",
     "packaging>=23",
     "pyright>=1.1.400",
 ]

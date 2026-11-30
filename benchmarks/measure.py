@@ -214,6 +214,8 @@ def main() -> int:
         truth_file = GROUND_TRUTH / f"{name}.json"
         if (args.only and name != args.only) or not truth_file.exists():
             continue
+        if project["ecosystem"] != "python":
+            continue  # Node etki analizi Hafta 3 Çarşamba'da
         if not (REPOS / name).exists():
             print(f"{name}: proje indirilmemiş; önce: uv run python benchmarks/run.py --only {name}")
             continue

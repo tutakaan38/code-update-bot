@@ -45,11 +45,13 @@ from .repair import (
     Location,
     Problem,
     first_token_column,
+    is_test_file,
     original_location,
     problem_feedback,
 )
 
-PROMPT_VERSION = 2  # 2: 'yerine bir şey yoksa reddet' kuralı kaldırıldı; red sorgulanıyor
+PROMPT_VERSION = 3  # 2: 'yerine bir şey yoksa reddet' kuralı kaldırıldı; red sorgulanıyor
+#                    3: doğrulama codemod'ları test dosyalarını değiştiremez
 MAX_ATTEMPTS = 2  # ilk deneme + öz-test hatasıyla bir düzeltme
 MAX_REPAIRS = 6  # doğrulama döngüsünün bir turunda en fazla kaç birim için LLM'e sorulur
 MAX_PATTERN_CHARS = 300  # LLM'in arama kalıbı (aşırı geri izlemeye karşı kısa tutulur)
@@ -70,7 +72,7 @@ Change: {kind} `{symbol}`
 Replacement: {replacement}
 Description: {description}
 Evidence: {evidence}
-
+{rules}
 Usages of `{symbol}` in the user's project. The target position (line, column; both 1-based) \
 points at the token on the line marked with ">>".
 
@@ -140,6 +142,23 @@ anything, so a reasonable attempt costs nothing. If any rewrite of the target st
 make the code work with {package} {new} (from the migration guide or from the code shown), \
 write it now. Keep can_fix=false only if the fix truly needs information that is not in the \
 code, and say exactly what is missing."""
+
+# Doğrulama döngüsünden doğan birimlerin kuralları. Açıklama alanı 600 karakterde kesildiği
+# için ayrı bir blok (önceden arama kalıbı talimatının sonu kesiliyordu).
+VERIFY_RULES = """
+This change was found by running the project's tests, not by the API diff:
+- The target position is the FIRST TOKEN of the failing line, not a specific node: select \
+nodes with self.on_target_line(original_node) or self.contains_target(original_node).
+- Tests stop at the first failure, so the same problem probably exists elsewhere in the \
+project: also return search_pattern, a Python regular expression that matches every source line \
+needing this fix (for example Field\\(.*\\bconst=). Your codemod is then also applied to those \
+lines, so it must leave lines that do not need the fix unchanged.
+- NEVER change test files (tests/, test_*.py, conftest.py): changing what a test checks hides \
+the problem instead of fixing it. Fix the project code the test exercises. If a marked line is \
+in a test file it is shown only as context and your codemod is NOT applied there: return a \
+search_pattern that matches the project source lines to fix (for example a model's field \
+definitions) and write the codemod for those lines.
+"""
 
 SCHEMA = {
     "type": "object",
@@ -252,6 +271,7 @@ def build_prompt(change: Change, examples: str, feedback: str = "") -> str:
         description=" ".join(change.description.split())[:600] or "-",
         evidence=" ".join(change.evidence.split())[:400] or "-",
         examples=examples, feedback=feedback,
+        rules=VERIFY_RULES if change.source == "verify" else "",
     )
 
 
@@ -277,12 +297,28 @@ def _save_failed(store: CodemodStore, unit: Unit, code: str, error: str) -> str:
         return ""
 
 
+def editable_usages(unit: Unit) -> list[Usage]:
+    """Codemod'un değiştirebileceği hedefler. Doğrulama döngüsünün birimleri test dosyalarına
+    dokunamaz: testteki satır LLM'e sadece bağlam olarak gösterilir. Yoksa LLM bir testi,
+    kontrol ettiği şeyi zayıflatarak geçirebiliyordu (30 Kasım: pytest.warns kaldırıldı,
+    kütüphane çağrısı elle yazılmış sorguya çevrildi, modele varsayılan eklemek yerine testteki
+    çağrılara None verildi). API değişikliği birimleri testlerdeki kütüphane kullanımını
+    düzeltebilir (ör. testteki .dict() -> .model_dump()): bu testi zayıflatmaz."""
+    if unit.change.source != "verify":
+        return unit.usages
+    return [u for u in unit.usages if not is_test_file(u.file)]
+
+
 def load_current(store: CodemodStore, change: Change, unit: str) -> StoredCodemod | None:
-    """Önbellekten okur; eski bir istemle verilmiş "elle düzeltilmeli" cevabını yok sayar (yeni
-    istem aynı değişikliği düzeltebilir). Çalışan codemod'lar ve elle düzenlenenler korunur."""
+    """Önbellekten okur; eski bir istemle verilmiş "elle düzeltilmeli" cevabını ve eski
+    kurallarla yazılmış doğrulama codemod'larını yok sayar. API değişikliği için yazılmış
+    çalışan codemod'lar ve elle düzenlenenler korunur."""
     stored = store.load(change, unit)
-    if stored is not None and stored.origin == "llm" and not stored.can_fix and \
-            f"istem v{PROMPT_VERSION}" not in stored.model:
+    if stored is None or stored.origin != "llm" or f"istem v{PROMPT_VERSION}" in stored.model:
+        return stored
+    if not stored.can_fix or change.source == "verify":
+        # Eski istemin "elle düzeltilmeli" cevabı ya da eski kurallarla (testleri
+        # değiştirebilen) yazılmış doğrulama codemod'u: yeni istemle tekrar sor
         return None
     return stored
 
@@ -411,10 +447,15 @@ class PythonCodemodGenerator(CodemodGenerator):
         except UnsafeCodemod as e:
             return str(e)
         changed = False
-        files = sorted({u.file for u in unit.usages})[:SELF_TEST_FILES]
+        usages = editable_usages(unit)
+        if not usages:
+            return ("Hedef satırların hepsi test dosyalarında ve doğrulama düzeltmeleri testleri "
+                    "değiştiremez. Testin çağırdığı proje kodunu düzelt: search_pattern ile o "
+                    "kod satırlarını hedefle.")
+        files = sorted({u.file for u in usages})[:SELF_TEST_FILES]
         for file in files:
             source = (project / file).read_text(encoding="utf-8", errors="replace")
-            targets = [(u.line, u.column) for u in unit.usages if u.file == file]
+            targets = [(u.line, u.column) for u in usages if u.file == file]
             result = self._runner(code, source, targets)
             if not result.ok:
                 return f"{file}: {result.error}"
@@ -512,7 +553,7 @@ class PythonCodemodGenerator(CodemodGenerator):
         fixes: list[Fix] = []
         by_file: dict[str, list[tuple[Unit, StoredCodemod, UnitResult]]] = defaultdict(list)
         for item in units:
-            for file in sorted({u.file for u in item[0].usages}):
+            for file in sorted({u.file for u in editable_usages(item[0])}):
                 by_file[file].append(item)
 
         for file, items in sorted(by_file.items()):
@@ -521,11 +562,11 @@ class PythonCodemodGenerator(CodemodGenerator):
             # Bütün hedefler orijinal koordinatlarla; her adımdan sonra yeniden eşlenir
             pending: dict[int, tuple | None] = {
                 id(u): (u.line, u.column, token_at(lines, u.line, u.column))
-                for unit, _, _ in items for u in unit.usages if u.file == file
+                for unit, _, _ in items for u in editable_usages(unit) if u.file == file
             }
             current = original
             for unit, stored, result in items:
-                mine = [u for u in unit.usages if u.file == file]
+                mine = [u for u in editable_usages(unit) if u.file == file]
                 located = [(u, pending[id(u)]) for u in mine if pending[id(u)]]
                 result.conflicts += len(mine) - len(located)
                 if not located:
@@ -734,15 +775,8 @@ class PythonCodemodGenerator(CodemodGenerator):
             kind=ChangeKind.SIGNATURE, symbol=f"{package} (doğrulama): {problem.error[:150]}",
             new_symbol=None,
             description=(f"After upgrading to {package} {new_version}, the project's tests fail "
-                         f"at the marked line(s) with: {problem.error}. The target position is "
-                         "the FIRST TOKEN of the failing line, not a specific node: select "
-                         "nodes with self.on_target_line(original_node) or "
-                         "self.contains_target(original_node). Tests stop at the first "
-                         "failure, so the same problem probably exists elsewhere in the "
-                         "project: also return search_pattern, a Python regular expression "
-                         "that matches every source line needing this fix (for example "
-                         "Field\\(.*\\bconst=). Your codemod is then also applied to those "
-                         "lines, so it must leave lines that do not need the fix unchanged."),
+                         f"at the marked line(s) with: {problem.error}"),
+            evidence="the project's test run (see the verification results below)",
             source="verify", confidence=0.5)
         usages = []
         seen = set()
@@ -778,6 +812,8 @@ class PythonCodemodGenerator(CodemodGenerator):
         added = 0
         for path in project_files(self._project):
             relative = str(path.relative_to(self._project))
+            if unit.change.source == "verify" and is_test_file(relative):
+                continue  # doğrulama düzeltmeleri testleri değiştiremez
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
             for number, text in enumerate(lines, start=1):
                 if len(text) > 1000 or (relative, number) in known or not regex.search(text):

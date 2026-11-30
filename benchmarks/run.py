@@ -1,10 +1,14 @@
 """Benchmark projelerini indirir, kurar ve testlerini çalıştırır.
 
+Python projeleri benchmarks/.venvs/ altında kendi sanal ortamlarına, Node projeleri kendi
+klasörlerindeki node_modules'e kurulur (npm/pnpm, kurulum betikleri ÇALIŞTIRILMADAN).
+
 Kullanım (repo kök dizininden):
     uv run python benchmarks/run.py                 # eski kütüphaneyle (testler geçmeli)
     uv run python benchmarks/run.py --upgrade       # yeni kütüphaneyle (testler kırılmalı)
     uv run python benchmarks/run.py --only pydantic-yaml
     uv run python benchmarks/run.py --fresh         # ortamları sıfırdan kurar
+    uv run python benchmarks/run.py --ecosystem node  # sadece Node projeleri
 
 Projeler benchmarks/repos/ altına indirilir, her biri benchmarks/.venvs/ altında kendi
 sanal ortamına kurulur. İki klasör de .gitignore'da; repoya girmez.
@@ -27,6 +31,8 @@ REPOS = ROOT / "repos"
 VENVS = ROOT / ".venvs"
 BIN = "Scripts" if os.name == "nt" else "bin"
 SUMMARY_RE = re.compile(r"\d+ (passed|failed|errors?|skipped|deselected)")
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+TS_ERROR_RE = re.compile(r"error TS\d+:")
 
 
 @dataclass
@@ -38,6 +44,7 @@ class TestResult:
     xfailed: int = 0
     returncode: int = 0
     summary: str = ""
+    type_errors: int | None = None  # Node: tip denetimi hata sayısı (tsc)
 
 
 def load_projects() -> list[dict]:
@@ -67,9 +74,17 @@ def clone(project: dict) -> Path:
             return dest
         shutil.rmtree(dest)
     REPOS.mkdir(exist_ok=True)
-    print(f"  indiriliyor: {project['repo']} @ {project['ref']}")
-    run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1",
-         "--branch", project["ref"], project["repo"], dest])
+    print(f"  indiriliyor: {project['repo']} @ {project['ref'][:12]}")
+    if SHA_RE.match(project["ref"]):
+        # Etiketi olmayan commit: sadece o commit indirilir (GitHub SHA ile fetch'e izin verir)
+        run(["git", "init", "--quiet", dest])
+        run(["git", "-C", dest, "fetch", "--quiet", "--depth", "1", project["repo"],
+             project["ref"]])
+        run(["git", "-C", dest, "-c", "advice.detachedHead=false", "checkout", "--quiet",
+             "FETCH_HEAD"])
+    else:
+        run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1",
+             "--branch", project["ref"], project["repo"], dest])
     head = subprocess.run(
         ["git", "-C", str(dest), "rev-parse", "HEAD"], check=False, text=True,
             capture_output=True
@@ -81,6 +96,8 @@ def clone(project: dict) -> Path:
 
 def setup_env(project: dict, repo: Path, upgrade: bool, fresh: bool) -> Path:
     """Projeye özel sanal ortamı kurar ve Python yolunu döner."""
+    if shutil.which("uv") is None:
+        raise SystemExit("  HATA: Python projeleri için uv gerekli")
     venv = VENVS / project["name"]
     python = venv / BIN / "python"
     if fresh and venv.exists():
@@ -137,18 +154,112 @@ def run_tests(project: dict, repo: Path, python: Path) -> TestResult:
     return result
 
 
+# --------------------------------------------------------------------------------------
+# Node.js
+# --------------------------------------------------------------------------------------
+
+
+def node_command(command: list[str], repo: Path) -> list[str]:
+    return [c.replace("{repo}", str(repo)).replace("{bench}", str(ROOT)) for c in command]
+
+
+def node_env() -> dict:
+    env = dict(os.environ)
+    env["CI"] = "1"  # vitest/jest izleme kipine girmesin, renkler kapalı
+    env["FORCE_COLOR"] = "0"
+    env.pop("NODE_OPTIONS", None)
+    return env
+
+
+def setup_node(project: dict, repo: Path, upgrade: bool, fresh: bool) -> Path:
+    """Bağımlılıkları kurar (kurulum betikleri çalışmadan) ve proje klasörünü döner."""
+    workdir = repo / project.get("subdir", "")
+    if shutil.which("node") is None or shutil.which("npm") is None:
+        raise SystemExit("  HATA: Node projeleri için node ve npm gerekli")
+    # Bir önceki --upgrade (ör. pnpm add) package.json'ı değiştirmiş olabilir
+    run(["git", "-C", repo, "checkout", "--quiet", "--", "."])
+    if fresh:
+        for modules in repo.rglob("node_modules"):
+            if modules.is_dir() and "node_modules" not in modules.parent.parts:
+                shutil.rmtree(modules, ignore_errors=True)
+    print(f"  kurulum: {' '.join(project['install'][:3])} ...")
+    run(node_command(project["install"], repo), cwd=workdir, env=node_env())
+    if upgrade:
+        print(f"  yükseltiliyor: {' '.join(a for a in project['upgrade'] if '@' in a)}")
+        run(node_command(project["upgrade"], repo), cwd=workdir, env=node_env())
+    return workdir
+
+
+def parse_node_output(text: str) -> TestResult:
+    """jest, vitest ve node:test özetlerini okur. Çalışamayan test dosyaları (derleme ya da
+    import hatası) "errors" sayılır."""
+    result = TestResult()
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    jest = re.search(r"^Tests:\s+(.*)$", text, re.MULTILINE)
+    suites = re.search(r"^Test Suites:\s+(.*)$", text, re.MULTILINE)
+    vitest = re.search(r"^\s*Tests\s+(\d+ .*)$", text, re.MULTILINE)
+    files = re.search(r"^\s*Test Files\s+(\d+ .*)$", text, re.MULTILINE)
+    if jest or suites:
+        for count, word in re.findall(r"(\d+) (passed|failed|skipped|todo)", jest.group(1)
+                                      if jest else ""):
+            if word in ("passed", "failed", "skipped"):
+                setattr(result, word, getattr(result, word) + int(count))
+        if suites and (m := re.search(r"(\d+) failed", suites.group(1))):
+            # Çalışamayan dosyalar (ör. ts-jest derleme hatası) testlerde görünmez
+            result.errors += max(0, int(m.group(1)) - result.failed)
+    elif vitest or files:
+        for count, word in re.findall(r"(\d+) (passed|failed|skipped)", vitest.group(1)
+                                      if vitest else ""):
+            setattr(result, word, getattr(result, word) + int(count))
+        if files and (m := re.search(r"(\d+) failed", files.group(1))):
+            result.errors += max(0, int(m.group(1)) - result.failed)
+    else:
+        for word, field in (("pass", "passed"), ("fail", "failed"), ("skipped", "skipped")):
+            if m := re.search(rf"^# {word} (\d+)$", text, re.MULTILINE):
+                setattr(result, field, int(m.group(1)))
+    return result
+
+
+def run_node_tests(project: dict, repo: Path, workdir: Path) -> TestResult:
+    total = TestResult()
+    for command in project["tests"]:
+        proc = subprocess.run(node_command(command, repo), check=False, cwd=workdir,
+                              env=node_env(), text=True, capture_output=True)
+        part = parse_node_output(proc.stdout + "\n" + proc.stderr)
+        if not any((part.passed, part.failed, part.errors, part.skipped)):
+            # Test çalıştırıcısı hiç başlayamadı
+            part.errors = 1
+        for field in ("passed", "failed", "errors", "skipped"):
+            setattr(total, field, getattr(total, field) + getattr(part, field))
+        total.returncode = total.returncode or proc.returncode
+    if project.get("typecheck"):
+        proc = subprocess.run(node_command(project["typecheck"], repo), check=False,
+                              cwd=workdir, env=node_env(), text=True, capture_output=True)
+        total.type_errors = len(TS_ERROR_RE.findall(proc.stdout + proc.stderr))
+    parts = [f"{getattr(total, f)} {w}" for f, w in (("passed", "passed"),
+             ("failed", "failed"), ("errors", "test dosyası çalışamadı"),
+             ("skipped", "skipped")) if getattr(total, f)]
+    if total.type_errors is not None:
+        parts.append(f"{total.type_errors} tip hatası")
+    total.summary = ", ".join(parts) or "test yok"
+    return total
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--upgrade", action="store_true", help="yeni kütüphane sürümüyle çalıştır")
     parser.add_argument("--only", help="sadece bu projeyi çalıştır")
     parser.add_argument("--fresh", action="store_true", help="sanal ortamları sıfırdan kur")
+    parser.add_argument("--ecosystem", choices=["python", "node"],
+                        help="sadece bu ekosistemin projeleri")
     args = parser.parse_args()
 
-    if shutil.which("uv") is None or shutil.which("git") is None:
-        print("Bu betik için uv ve git gerekli.")
+    if shutil.which("git") is None:
+        print("Bu betik için git gerekli (Python projeleri için uv, Node projeleri için node).")
         return 1
 
-    projects = [p for p in load_projects() if args.only in (None, p["name"])]
+    projects = [p for p in load_projects() if args.only in (None, p["name"])
+                and args.ecosystem in (None, p["ecosystem"])]
     if not projects:
         print(f"Proje bulunamadı: {args.only}")
         return 1
@@ -158,15 +269,21 @@ def main() -> int:
     for project in projects:
         print(f"\n== {project['name']} ({project['library']}) - {mode}")
         repo = clone(project)
-        python = setup_env(project, repo, args.upgrade, args.fresh)
-        result = run_tests(project, repo, python)
+        if project["ecosystem"] == "node":
+            workdir = setup_node(project, repo, args.upgrade, args.fresh)
+            result = run_node_tests(project, repo, workdir)
+        else:
+            python = setup_env(project, repo, args.upgrade, args.fresh)
+            result = run_tests(project, repo, python)
         print(f"  sonuç: {result.summary}")
 
-        broken = result.returncode != 0 or result.failed or result.errors
+        expected_types = project["expected"].get("type_errors", 0)
+        broken = bool(result.returncode != 0 or result.failed or result.errors or (
+            result.type_errors is not None and result.type_errors > expected_types))
         if args.upgrade:
-            ok = bool(broken)
+            ok = broken
         else:
-            ok = not broken and all(
+            ok = not (result.failed or result.errors) and all(
                 getattr(result, k) == v for k, v in project["expected"].items()
             )
         rows.append((project["name"], result, ok))

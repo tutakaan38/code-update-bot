@@ -5,7 +5,9 @@ Doğrulama başarısız olunca sorulacak soru: "Bu hata nereden geliyor ve kim d
   1. SORUNLAR    Kırık kalan / düzeltmenin bozduğu testler, testlerin hiç başlayamaması ve
                  pyright'ın yeni hataları -> (dosya, satır, hata satırı) grupları.
                  Satır: traceback'te PROJE dosyasındaki en derin çerçeve (hatanın projedeki
-                 kaynağı; daha derindeki kütüphane çerçeveleri sebep değil sonuç).
+                 kaynağı; daha derindeki kütüphane çerçeveleri sebep değil sonuç). Test
+                 dosyası olmayan bir proje çerçevesi varsa o seçilir: düzeltilecek yer testin
+                 çağırdığı koddur, testin kendisi değil.
   2. EŞLE        Satır düzeltilmiş dosyadadır. Orijinal dosyaya geri eşlenir:
                    - satır değişmemişse: orijinal satır numarası
                    - satır bir codemod tarafından değiştirilmişse: o bölgenin orijinal aralığı
@@ -53,14 +55,34 @@ class Problem:
         return f"{where}{count}: {self.error[:140]}"
 
 
+TEST_DIRS = {"test", "tests", "testing"}
+
+
+def is_test_file(path: str) -> bool:
+    """Test dosyası mı? (tests/ ya da test/ klasöründe, test_*.py, *_test.py, conftest.py)"""
+    parts = path.replace("\\", "/").split("/")
+    name = parts[-1]
+    return (name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"
+            or any(part in TEST_DIRS for part in parts[:-1]))
+
+
+def source_frame(frames: list[tuple[str, int]]) -> tuple[str | None, int | None]:
+    """Hatanın projedeki kaynağı: traceback'teki en derin TEST OLMAYAN proje çerçevesi; yoksa
+    en derin çerçeve (hata doğrudan testte, ör. assert). Hata testte görünse bile sebebi çoğu
+    zaman testin çağırdığı proje kodundadır; LLM'e o satır gösterilmeli (flask-sqlalchemy)."""
+    code = [frame for frame in frames if not is_test_file(frame[0])]
+    if code:
+        return code[-1]
+    return frames[-1] if frames else (None, None)
+
+
 def collect_problems(result: VerificationResult) -> list[Problem]:
     """Doğrulama sonucundaki hataları (dosya, satır, hata) gruplarına ayırır."""
     after = result.after
     problems: dict[tuple, Problem] = {}
 
     def add(kind: str, test: str | None, regression: bool) -> None:
-        frames = after.frames.get(test or STARTUP_ERROR, [])
-        file, line = frames[-1] if frames else (None, None)
+        file, line = source_frame(after.frames.get(test or STARTUP_ERROR, []))
         error = after.error_lines.get(test or STARTUP_ERROR, "") or "bilinmeyen hata"
         key = (file, line, error)
         problem = problems.get(key)

@@ -5,6 +5,7 @@ Kullanım (repo kök dizininden; önce `uv run python benchmarks/run.py` ile ort
     uv run python benchmarks/compare.py                      # 4 proje, LLM'siz
     uv run python benchmarks/compare.py --only pydantic-yaml
     uv run python benchmarks/compare.py --llm                # ANTHROPIC_API_KEY ile
+    uv run python benchmarks/compare.py --llm --max-attempts 5  # döngüde 5 deneme
     uv run python benchmarks/compare.py --skip-bot           # sadece bump-pydantic
 
 Her proje için iki araç AYNI şekilde ölçülür: değişiklikler projenin izole kopyasına uygulanır,
@@ -108,11 +109,13 @@ def verification_metrics(v: dict | None) -> dict:
 # --------------------------------------------------------------------------------------
 
 
-def run_bot(project: dict, repo: Path, python: Path, out: Path, llm: bool) -> dict:
+def run_bot(project: dict, repo: Path, python: Path, out: Path, llm: bool,
+            max_attempts: int = 3) -> dict:
     cmd = [sys.executable, "-c", BOT_ENTRY, "fix", str(repo),
            "--package", project["library"], "--from", project["from_version"],
            "--to", project["to_version"], "--python", str(python), "--output-dir", str(out),
            "--test-args", shlex.join(test_args(project))]
+    cmd += ["--max-attempts", str(max_attempts)]
     if not llm:
         cmd.append("--no-llm")
     started = time.monotonic()
@@ -275,6 +278,8 @@ def main() -> int:
                         help="botta LLM'i kullan (ANTHROPIC_API_KEY gerekir)")
     parser.add_argument("--bump-pydantic", default=BUMP_PYDANTIC, metavar="KOMUT",
                         help=f"bump-pydantic komutu (varsayılan: {BUMP_PYDANTIC})")
+    parser.add_argument("--max-attempts", type=int, default=3, metavar="N",
+                        help="botun doğrulama döngüsünde en fazla deneme (varsayılan 3)")
     parser.add_argument("--skip-bot", action="store_true")
     parser.add_argument("--skip-bump", action="store_true")
     args = parser.parse_args()
@@ -297,7 +302,8 @@ def main() -> int:
             out = RESULTS / stamp / name / "bot"
             out.mkdir(parents=True, exist_ok=True)
             rows.append(safe_row(name, "bot" + ("" if args.llm else " (LLM'siz)"),
-                                 partial(run_bot, project, repo, python, out, args.llm),
+                                 partial(run_bot, project, repo, python, out, args.llm,
+                                         args.max_attempts),
                                  truth, repo))
             print(f"  {tests_cell(rows[-1])}", flush=True)
         if project["library"] == "pydantic" and not args.skip_bump:

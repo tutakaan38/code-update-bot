@@ -10,9 +10,10 @@ import pytest
 PROJECTS_FILE = Path(__file__).resolve().parent.parent / "benchmarks" / "projects.toml"
 REQUIRED = {
     "name", "ecosystem", "library", "from_version", "to_version", "repo", "ref", "commit",
-    "upstream_after", "python", "requirements", "install_mode", "upgrade", "test_args",
-    "deselect", "expected",
+    "upstream_after", "upgrade", "expected",
 }
+REQUIRED_PYTHON = {"python", "requirements", "install_mode", "test_args", "deselect"}
+REQUIRED_NODE = {"subdir", "install", "tests"}
 
 
 def load() -> list[dict]:
@@ -20,18 +21,30 @@ def load() -> list[dict]:
         return tomllib.load(f)["project"]
 
 
-def test_dort_python_projesi_var():
+def test_dort_python_dort_node_projesi_var():
     projects = load()
-    assert len(projects) == 4
-    assert sorted(p["library"] for p in projects) == ["pydantic", "pydantic", "sqlalchemy", "sqlalchemy"]
+    python = [p for p in projects if p["ecosystem"] == "python"]
+    node = [p for p in projects if p["ecosystem"] == "node"]
+    assert len(python) == 4 and len(node) == 4
+    assert sorted(p["library"] for p in python) == ["pydantic", "pydantic", "sqlalchemy",
+                                                    "sqlalchemy"]
+    assert sorted(p["library"] for p in node) == ["express", "express", "openai", "openai"]
 
 
 @pytest.mark.parametrize("project", load(), ids=lambda p: p["name"])
 def test_proje_kaydi_eksiksiz(project):
     assert REQUIRED <= project.keys()
     assert len(project["commit"]) == 40
-    assert project["install_mode"] in {"uv", "pip-legacy"}
     assert project["expected"]["passed"] > 0
+    if project["ecosystem"] == "python":
+        assert REQUIRED_PYTHON <= project.keys()
+        assert project["install_mode"] in {"uv", "pip-legacy"}
+    else:
+        assert REQUIRED_NODE <= project.keys()
+        # indirilen paketlerin kurulum betikleri çalıştırılmaz
+        assert "--ignore-scripts" in project["install"]
+        assert "--ignore-scripts" in project["upgrade"]
+        assert all(isinstance(command, list) for command in project["tests"])
 
 
 # --- Doğru cevap listeleri (ground_truth) ve ölçüm ------------------------------------------

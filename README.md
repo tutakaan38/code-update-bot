@@ -42,7 +42,8 @@ sadece güvendiğiniz projelerde.
 ### Adım adım
 
 ```bash
-uv run code-update-bot detect ./proje --ecosystem python
+uv run code-update-bot detect ./proje                 # Python ya da Node: proje dosyalarından anlaşılır
+uv run code-update-bot detect ./proje --ecosystem node   # açıkça seçmek için
 uv run code-update-bot diff pydantic 1.10.13 2.5.3            # okunabilir özet
 uv run code-update-bot diff pydantic 1.10.13 2.5.3 --json     # tamamı JSON olarak
 uv run code-update-bot diff SQLAlchemy 1.4.52 2.0.25 --output fark.json
@@ -67,6 +68,14 @@ uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm   # sadec
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --python ./proje/.venv/bin/python
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --test-args "tests -x" --keep
 ```
+
+`detect` Python'da `pyproject.toml` / `requirements.txt` / `setup.py` dosyalarını ve PyPI'ı,
+Node'da `package.json` dosyasını ve npm registry'yi okur. Node'da kurulu sürüm sırayla
+`node_modules`, `package-lock.json`, `pnpm-lock.yaml` ve `yarn.lock`'tan alınır (monorepo'da kilit
+dosyası üst klasörlerde de aranır). npm aralıkları (`^4.18.2`, `~4.18.2`, `4.x`, `>=4 <6`,
+`^4 || ^5`) npm'in kurallarıyla değerlendirilir. Git, dosya ve çalışma alanı bağımlılıkları
+(`github:...`, `file:...`, `workspace:*`) atlanır. Node'da şimdilik sadece `detect` var; diğer
+adımlar Hafta 3 boyunca ekleniyor.
 
 `analyze` üç aşamada çalışır:
 

@@ -281,3 +281,97 @@ def test_uretici_disaridan_calistirici_ile(proje, tmp_path):
     onar(uretici, [Problem("test", "E", "", "pkg/m.py", 5, ["t1"])])
     assert calls and calls[-1] == [(5, 5)]
     assert Path(proje / "pkg" / "m.py").read_text() == KAYNAK
+
+
+# --- 30 Kasım: doğrulama döngüsü testleri değiştirerek "düzeltemez" ------------------------------
+
+TEST_KAYNAK = textwrap.dedent('''\
+    from pkg.m import Header
+
+
+    def test_header():
+        assert Header(name="", kind="h").other == 1
+    ''')
+
+# Testteki satıra dokunan (testi değiştiren) codemod: kendi satırını siler gibi davranır
+TESTI_DEGISTIREN = textwrap.dedent('''\
+    class Codemod(TargetedTransformer):
+        def leave_Assert(self, original_node, updated_node):
+            if not self.on_target_line(original_node):
+                return updated_node
+            return updated_node.with_changes(test=cst.Name("True"))
+    ''')
+
+
+def test_test_dosyasi_ve_hata_kaynagi():
+    from code_update_bot.ecosystems.python.repair import is_test_file, source_frame
+
+    assert is_test_file("tests/test_a.py") and is_test_file("pkg/tests/yardimci.py")
+    assert is_test_file("src/pkg/test/test_x.py") and is_test_file("conftest.py")
+    assert is_test_file("pkg/m_test.py") and not is_test_file("pkg/testing_utils.py")
+    assert not is_test_file("pkg/m.py") and not is_test_file("pkg/contest.py")
+    # Hata testte görünse de kaynağı testin çağırdığı proje kodu
+    assert source_frame([("tests/test_a.py", 12), ("app/modul.py", 7)]) == ("app/modul.py", 7)
+    assert source_frame([("tests/test_a.py", 12), ("app/m.py", 3), ("tests/conftest.py", 4)]) \
+        == ("app/m.py", 3)
+    assert source_frame([("tests/test_a.py", 12)]) == ("tests/test_a.py", 12)  # sadece test
+    assert source_frame([]) == (None, None)
+
+
+def test_sorun_konumu_proje_kodu():
+    after = calisma(outcomes={"t1": "failed"}, error_lines={"t1": "E"},
+                    frames={"t1": [("tests/test_a.py", 12), ("app/modul.py", 7)]})
+    sonuc = VerificationResult(success=False, output="", after=after, still_failing=["t1"])
+    (sorun,) = collect_problems(sonuc)
+    assert (sorun.file, sorun.line) == ("app/modul.py", 7)
+
+
+def test_dogrulama_codemodu_testi_degistiremez(proje, tmp_path):
+    (proje / "tests").mkdir()
+    (proje / "tests" / "test_m.py").write_text(TEST_KAYNAK)
+    # 1. cevap: sadece testteki satırı değiştiren codemod (kalıp yok) -> reddedilir
+    # 2. cevap: kalıpla proje kodunu hedefleyen codemod -> kabul, sadece pkg/m.py değişir
+    llm = FakeLLM({"can_fix": True, "code": TESTI_DEGISTIREN, "explanation": "assert kalkar",
+                   "search_pattern": ""},
+                  {"can_fix": True, "code": CONST_KODU, "explanation": "const kaldırılır",
+                   "search_pattern": r"Field\(.*\bconst\s*="})
+    uretici = PythonCodemodGenerator(cache=tmp_path / "onbellek")
+    uretici.generate_and_apply(proje, [], llm=lambda: llm)
+    sorun = Problem("test", "AssertionError: assert 2 == 1", "iz", "tests/test_m.py", 5,
+                    tests=["tests.test_m::test_header"])
+
+    onar(uretici, [sorun])
+
+    assert "NEVER change test files" in llm.istemler[0]
+    assert "test dosyalarında" in llm.istemler[1]  # ilk denemenin geri bildirimi
+    assert "tests/test_m.py" not in uretici.sources  # test hiç değişmedi
+    assert 'name: str = Field(default="")' in uretici.sources["pkg/m.py"][1]
+    assert uretici.results[-1].status == "ready"
+
+
+def test_api_birimi_testteki_kutuphane_kullanimini_duzeltebilir(tmp_path):
+    from code_update_bot.ecosystems.python.codemod import Unit, editable_usages
+
+    api = degisiklik("pydantic.main.BaseModel.dict")
+    kullanim = Usage("tests/test_m.py", 3, 5, "x.dict()", api, certain=True, via="attribute")
+    assert editable_usages(Unit(api, "llm", [kullanim])) == [kullanim]
+    dogrulama = Change("pydantic", "1.10", "2.5", ChangeKind.SIGNATURE, "pydantic (doğrulama): E",
+                       None, "", "verify")
+    kod = Usage("pkg/m.py", 1, 1, "x", dogrulama, certain=True, via="verify")
+    test = Usage("tests/test_m.py", 1, 1, "x", dogrulama, certain=True, via="verify")
+    assert editable_usages(Unit(dogrulama, "llm", [test, kod])) == [kod]
+
+
+def test_eski_kurallarla_yazilmis_dogrulama_codemodu_yenilenir(tmp_path):
+    from code_update_bot.core.codemod_store import CodemodStore
+    from code_update_bot.ecosystems.python.codemod import PROMPT_VERSION, load_current
+
+    dogrulama = Change("pydantic", "1.10", "2.5", ChangeKind.SIGNATURE, "pydantic (doğrulama): E",
+                       None, "", "verify")
+    store = CodemodStore(tmp_path)
+    store.save(dogrulama, "llm", origin="llm", can_fix=True, explanation="-", code=CONST_KODU,
+               model="anthropic/claude-sonnet-5-5 istem v2")
+    assert load_current(store, dogrulama, "llm") is None
+    store.save(dogrulama, "llm", origin="llm", can_fix=True, explanation="-", code=CONST_KODU,
+               model=f"anthropic/claude-sonnet-5-5 istem v{PROMPT_VERSION}")
+    assert load_current(store, dogrulama, "llm") is not None

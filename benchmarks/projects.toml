@@ -102,3 +102,101 @@ test_args = []
 deselect = []
 expected = { passed = 76 }
 notes = "session.query tabanlı akıllı sorgular ve active record kalıbı. Testler sırasında 23 adet SQLAlchemy 2.0 kaldırma uyarısı tetikleniyor."
+
+# ---------------------------------------------------------------------------------------------
+# Node.js / TypeScript (Hafta 3)
+#
+# Python projelerinden farkları:
+#   - ref bir commit SHA'sı olabilir (bu projelerde geçişten hemen önceki commit; etiket yok).
+#   - subdir: package.json'ın bulunduğu klasör (monorepo / backend klasörü). Komutlar orada
+#     çalışır.
+#   - install: bağımlılıkların kurulumu. --ignore-scripts: paketlerin kurulum betikleri
+#     (postinstall) ÇALIŞTIRILMAZ; indirilen kodu çalıştırmama kuralı burada da geçerli.
+#   - upgrade: yeni sürüme geçiş komutu (tip paketi de birlikte, ör. @types/express). npm'de
+#     --no-save: package.json ve kilit dosyası değişmez. Her kurulumdan önce depodaki izlenen
+#     dosyalar commit'teki hâline döndürülür (pnpm add package.json'ı değiştiriyor).
+#   - tests: test komutları (sırayla; sayılar toplanır). typecheck: tip denetimi komutu
+#     (isteğe bağlı). {bench} = benchmarks/ klasörü.
+#   - expected.type_errors: eski sürümdeki tip hatası sayısı (projenin kendi, yükseltmeden
+#     bağımsız hataları). Yeni sürümde bu sayı artıyorsa yükseltme tipleri kırıyor demektir.
+#   - Doğru cevap: ground_truth/<proje>.json (benchmarks/node_ground_truth.py ile üretildi).
+# ---------------------------------------------------------------------------------------------
+
+[[project]]
+name = "agent-viewer"
+ecosystem = "node"
+library = "express"
+from_version = "4.22.3"
+to_version = "5.2.1"
+repo = "https://github.com/jmmana/Agent-Viewer"
+ref = "ea61fcc171870dcdfc31b3b50f957d03f3efedfd"
+commit = "ea61fcc171870dcdfc31b3b50f957d03f3efedfd"
+upstream_after = "60eeb32a0b236ba26866a2016613d6799050b2de"
+subdir = ""
+install = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
+upgrade = ["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save",
+           "express@5.2.1", "@types/express@5.0.6"]
+tests = [["npm", "run", "test:node"], ["npx", "vitest", "run"]]
+typecheck = ["npx", "tsc", "--noEmit"]
+expected = { passed = 424 }
+notes = "Ajan olaylarını toplayan bir sunucu (server/index.ts, tsx ile) ve React arayüzü. Geçiş davranış değişiklikleri içeriyor: '*' yol kalıbı, req.body'nin undefined olması, sorgu ayrıştırıcısı, hata işleyici. Testler node:test (55) + vitest (369)."
+
+[[project]]
+name = "job-radar"
+ecosystem = "node"
+library = "express"
+from_version = "4.22.3"
+to_version = "5.3.0"
+repo = "https://github.com/wellingtonfjr/job-radar"
+ref = "da70da2f42f67e5274d7bba3faddd68605dc7725"
+commit = "da70da2f42f67e5274d7bba3faddd68605dc7725"
+upstream_after = "d6dfd211cc6c7d08b8c052a7a0d9b3db399bc538"
+subdir = "backend"
+install = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
+upgrade = ["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save",
+           "express@5.3.0", "@types/express@5.0.6"]
+tests = [["npx", "vitest", "run"]]
+typecheck = ["npx", "tsc", "-p", "tsconfig.json", "--noEmit"]
+expected = { passed = 184 }
+notes = "İş ilanı toplayan bir servisin TypeScript arka ucu (backend/). Upstream geçişi tek satır: SPA yönlendirmesindeki '*' kalıbı '/{*splat}' oldu. Express 5 ile 2 test dosyası açılışta çöküyor (path-to-regexp 8)."
+
+[[project]]
+name = "opencommit"
+ecosystem = "node"
+library = "openai"
+from_version = "3.3.0"
+to_version = "4.56.0"
+repo = "https://github.com/di-sukharev/opencommit"
+ref = "1b29f3a9fd4678f8b5bb58829ad6af49912fa426"
+commit = "1b29f3a9fd4678f8b5bb58829ad6af49912fa426"
+upstream_after = "2dded4caa45f7d01b8961c0f7ecf46e0ad65971f"
+subdir = ""
+# package-lock.json package.json ile uyumsuz (npm ci reddediyor): npm install
+install = ["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save"]
+upgrade = ["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save",
+           "openai@4.56.0"]
+tests = [["npm", "test"]]  # node --experimental-vm-modules jest test/unit
+# Projenin tsconfig.json'ı sadece test/jest-setup.ts'yi kapsıyor; kaynak kodu denetleyen
+# yapılandırma benchmarks/tsconfig/ altında.
+typecheck = ["npx", "tsc", "--noEmit", "-p", "{bench}/tsconfig/opencommit.json"]
+expected = { passed = 7, type_errors = 14 }
+notes = "Yapay zekâyla commit mesajı yazan CLI. openai v3'ün Configuration, OpenAIApi ve ChatCompletionRequestMessage tiplerini 10 dosyada kullanıyor. Birim testleri openai kodunu çalıştırmıyor: yükseltmeyi testler değil TİP DENETİMİ yakalıyor (14 -> 29 hata). Upstream geçişi büyük bir yeniden düzenlemeyle (v3.1.0) birlikte yapıldı; doğru cevap bu yüzden v3 API kalıplarından çıkarıldı."
+
+[[project]]
+name = "llamaindex-ts"
+ecosystem = "node"
+library = "openai"
+from_version = "3.3.0"
+to_version = "4.0.0"
+repo = "https://github.com/run-llama/LlamaIndexTS"
+ref = "b0bb4108a8e7d1fd5fb2f42612c8ce922515c7f7"
+commit = "b0bb4108a8e7d1fd5fb2f42612c8ce922515c7f7"
+upstream_after = "ac69adba7a7ed10c80ff479c6bac5064798affb8"
+subdir = "packages/core"
+# pnpm çalışma alanı (monorepo): kurulum kökte, testler packages/core'da
+install = ["npx", "-y", "pnpm@7.33.7", "install", "--frozen-lockfile", "--ignore-scripts",
+           "--dir", "{repo}"]
+upgrade = ["npx", "-y", "pnpm@7.33.7", "add", "--ignore-scripts", "openai@4.0.0"]
+tests = [["npx", "jest"]]
+expected = { passed = 29 }
+notes = "LlamaIndex'in TypeScript sürümünün ilk dönemi (Temmuz 2023), pnpm monorepo. Çekirdek paket OpenAIApi'yi alt sınıflayıp fetch adaptörüyle kullanıyor. openai 4.0.0 ile 6 test dosyasından 3'ü derlenemiyor (ts-jest). Upstream geçişi tek commit ('openai v4')."

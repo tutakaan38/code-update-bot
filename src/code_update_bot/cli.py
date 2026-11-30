@@ -66,7 +66,8 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_ecosystem(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--ecosystem", choices=sorted(ECOSYSTEMS), default="python")
+        p.add_argument("--ecosystem", choices=["auto", *sorted(ECOSYSTEMS)], default="auto",
+                       help="python ya da node (varsayılan: projedeki dosyalardan anlaşılır)")
         p.add_argument("--cache-dir", type=Path,
                        help="önbellek klasörü (varsayılan: ~/.cache/code-update-bot)")
 
@@ -228,7 +229,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    eco = ECOSYSTEMS[args.ecosystem]
+    eco = ECOSYSTEMS[resolve_ecosystem(args)]
     if args.cache_dir:
         os.environ[ENV_VAR] = str(args.cache_dir.expanduser().resolve())
 
@@ -861,10 +862,15 @@ def _collect_files(eco, args, project: Path, generator):
 
 
 def _score(v) -> tuple:
-    """Doğrulama sonucunun kötülüğü (küçük daha iyi): döngü en iyi denemeyi seçer."""
+    """Doğrulama sonucunun kötülüğü (küçük daha iyi): döngü en iyi denemeyi seçer.
+
+    Sıra: başarı, bozulan test, GEÇEN test sayısı (çok olan iyi), kırık, yeni tip hatası.
+    Geçen test sayısı şart: bir deneme test modüllerini import edilemez yaparsa o
+    modüllerin testleri sonuçta görünmez ve "kırık" sayısı aldatıcı biçimde düşer."""
     if v.after is None or not v.after.started:
-        return (1, 1, 10**9, 10**9, 10**9)
-    return (0 if v.success else 1, 0, len(v.regressions), len(v.still_failing),
+        return (1, 1, 10**9, 0, 10**9, 10**9)
+    passed = sum(1 for outcome in v.after.outcomes.values() if outcome == "passed")
+    return (0 if v.success else 1, 0, len(v.regressions), -passed, len(v.still_failing),
             len(v.type_errors_added))
 
 
@@ -1027,6 +1033,21 @@ STATUS_TEXT = {
     UpgradeStatus.BLOCKED: "aralık yeni sürümü engelliyor",
     UpgradeStatus.UNBOUNDED: "KORUMASIZ: üst sınır yok, yeni major sessizce kurulabilir",
 }
+
+
+PYTHON_MARKERS = ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt")
+
+
+def resolve_ecosystem(args) -> str:
+    """--ecosystem auto: projede package.json var ve Python proje dosyası yoksa node."""
+    chosen = getattr(args, "ecosystem", "auto") or "auto"
+    if chosen != "auto":
+        return chosen
+    project = getattr(args, "project", None)
+    if isinstance(project, Path) and (project / "package.json").is_file() \
+            and not any((project / marker).exists() for marker in PYTHON_MARKERS):
+        return "node"
+    return "python"
 
 
 def _print_outdated(deps: list[OutdatedDependency]) -> None:

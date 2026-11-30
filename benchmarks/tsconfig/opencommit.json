@@ -1,0 +1,6 @@
+{
+  "//": "opencommit'in kendi tsconfig.json'ı kaynak kodu kapsamıyor; bu dosya src/ altını denetler. Kullanılmayan değişken uyarıları kapalı (yükseltmeyle ilgisiz gürültü).",
+  "extends": "../repos/opencommit/tsconfig.json",
+  "include": ["../repos/opencommit/src/**/*.ts"],
+  "compilerOptions": { "noUnusedLocals": false, "noUnusedParameters": false }
+}

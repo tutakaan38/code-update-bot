@@ -1,0 +1,330 @@
+{
+  "project": "opencommit",
+  "library": "openai",
+  "from": "3.3.0",
+  "to": "4.56.0",
+  "method": "Geçiş rehberi kalıpları: openai v3 API'si (Configuration, OpenAIApi, ChatCompletion... tipleri) eski kodda arandı (openai'ı import eden kaynak dosyaları, testler hariç). Upstream geçişi ilgisiz bir yeniden düzenlemeyle birlikte yapıldığı için commit'in tamamı kullanılmadı.",
+  "items": [
+    {
+      "file": "src/engine/Engine.ts",
+      "line": 1,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import { ChatCompletionRequestMessage } from 'openai';",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/Engine.ts",
+      "line": 5,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/anthropic.ts",
+      "line": 5,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import {ChatCompletionRequestMessage} from 'openai'",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/anthropic.ts",
+      "line": 71,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/azure.ts",
+      "line": 5,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessage,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/azure.ts",
+      "line": 67,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/flowise.ts",
+      "line": 2,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import { ChatCompletionRequestMessage } from 'openai';",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/flowise.ts",
+      "line": 14,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/gemini.ts",
+      "line": 1,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import { ChatCompletionRequestMessage } from 'openai';",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/gemini.ts",
+      "line": 32,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "async generateCommitMessage(messages: ChatCompletionRequestMessage[]): Promise<string | undefined> {",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/ollama.ts",
+      "line": 2,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import { ChatCompletionRequestMessage } from 'openai';",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/ollama.ts",
+      "line": 23,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 6,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessage,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 7,
+      "api": "Configuration as OpenAiApiConfiguration",
+      "kind": "removed",
+      "note": "Configuration as OpenAiApiConfiguration,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 8,
+      "api": "OpenAIApi",
+      "kind": "removed",
+      "note": "OpenAIApi",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 71,
+      "api": "OpenAIApi",
+      "kind": "removed",
+      "note": "private openAI!: OpenAIApi;",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 77,
+      "api": "OpenAIApi",
+      "kind": "removed",
+      "note": "this.openAI = new OpenAIApi(this.openAiApiConfiguration);",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 81,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 99,
+      "api": "createChatCompletion",
+      "kind": "removed",
+      "note": "const { data } = await this.openAI.createChatCompletion(params);",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/testAi.ts",
+      "line": 1,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import { ChatCompletionRequestMessage } from 'openai';",
+      "source": "pattern"
+    },
+    {
+      "file": "src/engine/testAi.ts",
+      "line": 13,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "_messages: Array<ChatCompletionRequestMessage>",
+      "source": "pattern"
+    },
+    {
+      "file": "src/generateCommitMessageFromGitDiff.ts",
+      "line": 2,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessage,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/generateCommitMessageFromGitDiff.ts",
+      "line": 3,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessageRoleEnum",
+      "source": "pattern"
+    },
+    {
+      "file": "src/generateCommitMessageFromGitDiff.ts",
+      "line": 22,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "): Promise<Array<ChatCompletionRequestMessage>> => {",
+      "source": "pattern"
+    },
+    {
+      "file": "src/generateCommitMessageFromGitDiff.ts",
+      "line": 28,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "role: ChatCompletionRequestMessageRoleEnum.User,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/modules/commitlint/prompts.ts",
+      "line": 3,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessage,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/modules/commitlint/prompts.ts",
+      "line": 4,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessageRoleEnum",
+      "source": "pattern"
+    },
+    {
+      "file": "src/modules/commitlint/prompts.ts",
+      "line": 217,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "): ChatCompletionRequestMessage[] => [",
+      "source": "pattern"
+    },
+    {
+      "file": "src/modules/commitlint/prompts.ts",
+      "line": 219,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "role: ChatCompletionRequestMessageRoleEnum.Assistant,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/modules/commitlint/prompts.ts",
+      "line": 263,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "): ChatCompletionRequestMessage => ({",
+      "source": "pattern"
+    },
+    {
+      "file": "src/modules/commitlint/prompts.ts",
+      "line": 264,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "role: ChatCompletionRequestMessageRoleEnum.System,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 2,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessage,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 3,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "ChatCompletionRequestMessageRoleEnum",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 25,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "): ChatCompletionRequestMessage => ({",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 26,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "role: ChatCompletionRequestMessageRoleEnum.System,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 126,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "export const INIT_DIFF_PROMPT: ChatCompletionRequestMessage = {",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 127,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "role: ChatCompletionRequestMessageRoleEnum.User,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 156,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "): ChatCompletionRequestMessage => ({",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 157,
+      "api": "ChatCompletionRequestMessageRoleEnum",
+      "kind": "removed",
+      "note": "role: ChatCompletionRequestMessageRoleEnum.Assistant,",
+      "source": "pattern"
+    },
+    {
+      "file": "src/prompts.ts",
+      "line": 173,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "): Promise<ChatCompletionRequestMessage[]> => {",
+      "source": "pattern"
+    }
+  ],
+  "reviewed": []
+}

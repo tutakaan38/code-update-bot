@@ -19,18 +19,29 @@ Bir projenin benchmark'a girmesi için dört şartı sağlaması gerekiyor:
 | Python | pydantic | 1.10 → 2.5 | [openapi-python-client](https://github.com/openapi-generators/openapi-python-client) | v0.15.0 | ✅ 445 geçti, 4 atlandı | ❌ testler başlayamıyor (`const` kaldırıldı) | v0.15.1 |
 | Python | SQLAlchemy | 1.4 → 2.0 | [flask-sqlalchemy](https://github.com/pallets-eco/flask-sqlalchemy) | 2.5.1 | ✅ 73 geçti | ❌ 29 başarısız, 39 hata | 3.1.0 |
 | Python | SQLAlchemy | 1.4 → 2.0 | [sqlalchemy-mixins](https://github.com/absent1706/sqlalchemy-mixins) | v1.5.3 | ✅ 76 geçti | ❌ 22 başarısız | v2.0.0 |
-| Node | express | 4 → 5 | | | | | |
-| Node | express | 4 → 5 | | | | | |
-| Node | openai | 3 → 4 | | | | | |
-| Node | openai | 3 → 4 | | | | | |
+| Node | express | 4.22 → 5.2 | [Agent-Viewer](https://github.com/jmmana/Agent-Viewer) | `ea61fcc` | ✅ 424 geçti (node:test 55 + vitest 369) | ❌ 6 başarısız | `60eeb32` |
+| Node | express | 4.22 → 5.3 | [job-radar](https://github.com/wellingtonfjr/job-radar) (`backend/`) | `da70da2` | ✅ 184 geçti | ❌ 2 test dosyası çalışamıyor | `d6dfd21` |
+| Node | openai | 3.3 → 4.56 | [opencommit](https://github.com/di-sukharev/opencommit) | `1b29f3a` | ✅ 7 geçti, 14 tip hatası | ❌ 29 tip hatası (testler geçiyor) | `2dded4c` (v3.1.0) |
+| Node | openai | 3.3 → 4.0 | [LlamaIndexTS](https://github.com/run-llama/LlamaIndexTS) (`packages/core`) | `b0bb410` | ✅ 29 geçti | ❌ 3 test dosyası derlenemiyor | `ac69adb` |
 
-Sonuçlar 17 Kasım 2026'da Python 3.11 ile ölçüldü. Node projeleri Hafta 3'te eklenecek.
+Python sonuçları 17 Kasım 2026'da Python 3.11 ile, Node sonuçları 30 Kasım 2026'da Node.js 22
+ile ölçüldü.
 
 ### Projelere özel notlar
 
 - **openapi-python-client:** Eski bir sürüm yazımı kullandığı için yeni kurulum araçlarıyla kurulamıyor; dönemin `poetry-core` sürümüyle kuruluyor (`install_mode = "pip-legacy"`). Bağımlılıklar projenin kendi `poetry.lock` dosyasından alındı. Üretilen kodun biçimini karşılaştıran 2 test, proje içindeki bir uyuşmazlık yüzünden bu sürümde zaten başarısız; pydantic'le ilgisi olmadığı için hariç tutuldu. v0.15.0 → v0.15.1 arasındaki fark neredeyse sadece pydantic 2 geçişi, bu yüzden en temiz "doğru cevap" bu projede.
 - **flask-sqlalchemy:** Flask 2.2'nin uyarıları, uyarı sayan bir testi bozduğu için Flask 2.1.3'e sabitlendi. 3.0.5 sürümü de denendi ama SQLAlchemy 2.0 ile kırılmadığı için elendi.
 - **sqlalchemy-mixins:** Bir test dosyası `nose` paketini import ediyor (kullanmıyor), bu yüzden kuruluyor. Testler sırasında 23 adet SQLAlchemy 2.0 kaldırma uyarısı tetikleniyor.
+
+**Node projeleri (Hafta 3):**
+
+- **Nasıl bulundu?** Web aramasıyla express 4 → 5 ve openai v3 → v4 geçişini kendi deposunda yapmış projeler arandı; her aday indirilip geçiş commit'inin bir öncesinde testleri çalıştırıldı, sonra kütüphane yükseltilip testlerin kırıldığı doğrulandı. Elenenler: testi olmayanlar (anything-llm, StudyMatePlus, sonolus-express), geçişi başka büyük değişikliklerle karışık olanlar (ChainForge: openai 3 → 7 ve sağlayıcıların yeniden yazımı), testleri veritabanı isteyenler (mctl-pairdesk'in testlerinin çoğu).
+- **Etiket yok, commit var:** Bu projelerde geçişten hemen önceki sürüm bir etiket değil; `ref` commit SHA'sı. `run.py` sadece o commit'i indirir.
+- **Kurulum betikleri çalışmaz:** Bütün kurulumlar `--ignore-scripts` ile (paketlerin `postinstall` betikleri çalışmaz). LlamaIndexTS'in yerel derlenen `tiktoken-node` paketi bu yüzden derlenmiyor; testler onsuz geçiyor.
+- **Agent-Viewer:** Geçiş davranış değişiklikleri içeriyor: `app.options('*')` yol kalıbı (path-to-regexp 8), gövdesiz isteklerde `req.body`'nin `undefined` olması, varsayılan sorgu ayrıştırıcısı, async hataların hata işleyiciye gelmesi, `app.listen` hataları. Tip denetimi iki sürümde de temiz: kırılmayı **testler** yakalıyor.
+- **job-radar:** Upstream geçişi tek satır (`app.get("*")` → `app.get("/{*splat}")`). Express 5 ile iki test dosyası açılışta çöküyor; içlerindeki 15 test hiç çalışmıyor.
+- **opencommit:** Birim testleri openai kodunu çalıştırmıyor; yükseltmeyi **tip denetimi** yakalıyor (14 → 29 hata). Projenin `tsconfig.json`'ı kaynak kodu kapsamadığı için denetim [`tsconfig/opencommit.json`](tsconfig/opencommit.json) ile yapılıyor. `package-lock.json` `package.json` ile uyumsuz (`npm ci` reddediyor), bu yüzden `npm install` kullanılıyor. Upstream geçişi büyük bir yeniden düzenlemeyle (v3.1.0) birlikte yapıldığı için doğru cevap openai v3 API kalıplarından çıkarıldı.
+- **LlamaIndexTS:** pnpm çalışma alanı (monorepo); kurulum depo kökünde, testler `packages/core`'da. Temmuz 2023'teki ilk dönem: çekirdek paket `OpenAIApi`'yi alt sınıflayıp axios yerine fetch adaptörüyle kullanıyor. Hedef sürüm 4.0.0 (upstream geçişi 4.0.0-beta.6 ile yapıldı; API aynı).
 
 ## Çalıştırma
 
@@ -48,9 +59,16 @@ uv run python benchmarks/run.py --only pydantic-yaml
 
 # Sanal ortamları sıfırdan kur
 uv run python benchmarks/run.py --fresh
+
+# Sadece Node projeleri (node ve npm gerekli)
+uv run python benchmarks/run.py --ecosystem node
+uv run python benchmarks/run.py --ecosystem node --upgrade
+
+# Node projelerinin doğru cevap listelerini yeniden üret
+uv run python benchmarks/node_ground_truth.py
 ```
 
-İlk çalıştırma projeleri indirip kurduğu için birkaç dakika sürebilir; sonrakiler hızlıdır. İndirilen projeler `benchmarks/repos/`, sanal ortamlar `benchmarks/.venvs/` altına gider ve repoya girmez.
+İlk çalıştırma projeleri indirip kurduğu için birkaç dakika sürebilir; sonrakiler hızlıdır. İndirilen projeler `benchmarks/repos/`, sanal ortamlar `benchmarks/.venvs/` altına gider ve repoya girmez. Node projelerinin `node_modules` klasörleri kendi klasörlerinde (`benchmarks/repos/<proje>/...`). Node projelerinde yükseltme `--no-save` ile yapılıyor (package.json değişmiyor); her kurulumdan önce depodaki izlenen dosyalar commit'teki hâline döndürülüyor.
 
 > Not: Betik, indirilen projelerin testlerini senin bilgisayarında çalıştırır. Hepsi tanınmış açık kaynak projeler ve sabit commit'lerden indiriliyor, ama yine de kendi kodun dışında kod çalıştırdığını bil.
 
@@ -78,7 +96,13 @@ bir API kullanıyor" demek. Listeler botun mantığından **bağımsız** kaynak
 | Çalışma anı (yeni sürüm) | Testler yeni kütüphaneyle çalıştırıldı; her hatanın projedeki en içteki satırı. İlk kırılma geçici bir kopyada düzeltilip tekrar çalıştırıldı. | hepsi (pydantic projelerinde import anında ilk kırılma) |
 | Çalışma anı (`SQLALCHEMY_WARN_20=1`) | SQLAlchemy 1.4'ün 2.0 uyarıları | SQLAlchemy projeleri |
 | Upstream | Geliştiricilerin geçiş sırasında değiştirdiği satırlar | openapi-python-client |
-| Elle | Resmi geçiş rehberlerindeki kalıplar için grep + botun her bulduğu satırın incelenmesi | hepsi |
+| Elle | Resmi geçiş rehberlerindeki kalıplar için grep + botun her bulduğu satırın incelenmesi | Python projeleri |
+| Upstream (blok) | Geçiş commit'inde değişen her blok bir madde (`line`–`end_line`), [`node_ground_truth.py`](node_ground_truth.py) | agent-viewer, job-radar, llamaindex-ts |
+| Geçiş rehberi kalıpları | openai-node v3 → v4 rehberindeki kaldırılan sınıf/tip/metot adları | opencommit |
+
+Node listeleri henüz botun bulduklarıyla karşılaştırılıp incelenmedi (`reviewed` boş); bu,
+Node etki analizinin yazıldığı Çarşamba günü yapılacak. `measure.py` Node projelerini şimdilik
+atlıyor.
 
 `reviewed` listesi, doğru cevapta olmayan bot satırlarının elle verilmiş etiketleri:
 **U** = doğru API ama bu satır etkilenmiyor (ör. imza "sadece isimle" oldu, çağrı zaten isimle),
@@ -293,3 +317,24 @@ konmadan kaldırıldıysa reddet" kuralı, pydantic geçişindeki değişiklikle
 - İkinci deneme de aynı çıktı: `claude-sonnet-5-5` zorunlu araç kullanımını (`tool_choice`)
   kabul etmiyor, her istek 400 döndü. LLM istemcisi artık bu hatada "structured outputs"a
   (`output_config.format`) geçiyor; şemalar bu biçime çevriliyor.
+
+### Dört projede LLM'li ölçüm (30 Kasım 2026) ve bulunan iki sorun
+
+| Proje | Eski sürüm | Yeni sürüm, düzeltmesiz | Yeni sürüm + bot | Düzelen | Bozulan |
+|---|---|---|---|---|---|
+| openapi-python-client | 445 geçiyor | testler başlayamıyor | 435 geçiyor, 10 kırık | 435 | 0 |
+| sqlalchemy-mixins | 76 geçiyor | 22 kırık | 19 kırık | 3 | 0 |
+| flask-sqlalchemy | 73 geçiyor | 68 kırık | 68 kırık | 0 | 0 |
+| pydantic-yaml | 12 geçiyor | 8 test dosyası yüklenemiyor | 8 dosya yüklenemiyor | 0 | 0 |
+
+`sonuc.json` incelemesinde iki sorun çıktı; ikisi de düzeltildi, sayılar yeniden ölçülmeli:
+
+1. **Doğrulama döngüsü bazı testleri, testin kendisini değiştirerek geçirdi:**
+   - flask-sqlalchemy: `pytest.warns` kaldırıldı.
+   - sqlalchemy-mixins: kütüphanenin `sort`/`where` çağrıları elle yazılmış sorgulara çevrildi; düzelen 3 testin 2'si böyle.
+   - openapi-python-client: modele `= None` varsayılanı eklemek yerine 6 test dosyasındaki `Config(...)` çağrılarına `None` verildi.
+
+   Artık doğrulama döngüsünün codemod'ları test dosyalarına dokunamıyor; testteki satır LLM'e sadece bağlam olarak gösteriliyor. API değişikliği birimleri testlerdeki kütüphane kullanımını düzeltmeye devam ediyor (ör. testteki `.dict()`). Hata testte görünse bile LLM'e gösterilen konum, traceback'teki en derin **test olmayan** proje satırı. İstem v3; eski kurallarla yazılmış doğrulama codemod'ları önbellekten yeniden soruluyor.
+2. **Önceden toplanamayan testler "bozulan" sayılıyordu** (pydantic-yaml): düzeltmesiz çalıştırmada test modülleri import edilemediği için test adları yoktu. Düzeltmeden sonra ilk kez çalışan testlerden başarısız olanlar "düzeltmenin bozduğu" sayıldı ve döngü ilerleme gösteren 3. denemeyi bırakıp 1. denemeyi seçti. Artık modülü daha önce toplanamamış testler "hâlâ kırık" ya da "düzelen" sayılıyor.
+
+Ayrıca doğrulama birimlerinin talimatları (ilk token, arama kalıbı) 600 karakterlik açıklama alanında kesiliyordu; ayrı bir istem bloğuna taşındı.
