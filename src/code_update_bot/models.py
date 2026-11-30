@@ -259,6 +259,11 @@ class FunctionComparison:
     differences: int = 0
     kinds: dict[str, int] = field(default_factory=dict)  # fark türü -> sayı
     examples: list[BehaviorDiff] = field(default_factory=list)  # en fazla 5
+    # Davranış testi üretimi için: içe aktarma yolu ve deterministik her girdinin eski sürüm
+    # sonucu ({"input": {...}, "old": {"ok": ...} | {"error": "Tür"}, "same": bool})
+    module: str = ""
+    qualname: str = ""
+    cases: list[dict] = field(default_factory=list)
 
 
 @dataclass

@@ -2,6 +2,7 @@
 
 import json
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -295,9 +296,35 @@ def test_uretici_iki_denemede_de_basarisiz(proje, tmp_path):
 def test_uretici_elle_duzeltilecek_degisiklik(proje, tmp_path):
     hayir = {"can_fix": False, "explanation": "Davranış değişikliği, elle bakılmalı."}
     uretici = PythonCodemodGenerator(cache=tmp_path)
-    fixes = uretici.generate_and_apply(proje, kullanimlar()[2:], llm=lambda: FakeLLM(hayir))
+    llm = FakeLLM(hayir, hayir)  # ilk red sorgulanır, ikinci red kabul edilir
+    fixes = uretici.generate_and_apply(proje, kullanimlar()[2:], llm=lambda: llm)
     assert fixes == [] and uretici.results[0].status == "manual"
     assert "elle bakılmalı" in uretici.results[0].explanation
+    assert len(llm.istemler) == 2 and "Reconsider" in llm.istemler[1][0]
+    assert "Davranış değişikliği, elle bakılmalı." in llm.istemler[1][0]
+
+
+def test_red_sorgulaninca_codemod_yazilir(proje, tmp_path):
+    hayir = {"can_fix": False, "explanation": "Yerine bir şey yok."}
+    evet = {"can_fix": True, "code": LLM_KODU, "explanation": "TypeAdapter kullanır."}
+    uretici = PythonCodemodGenerator(cache=tmp_path)
+    fixes = uretici.generate_and_apply(proje, kullanimlar()[2:], llm=lambda: FakeLLM(hayir, evet))
+    assert uretici.results[0].status == "ready" and len(fixes) == 1
+
+
+def test_eski_istemin_reddi_onbellekten_okunmaz(proje, tmp_path):
+    from code_update_bot.ecosystems.python.codemod import PROMPT_VERSION, load_current
+
+    store = CodemodStore(tmp_path)
+    store.save(PARSE_OBJ_AS, "llm", origin="llm", can_fix=False, explanation="elle",
+               model="anthropic/claude-haiku-5-5 istem v1")
+    assert load_current(store, PARSE_OBJ_AS, "llm") is None  # yeni istemle tekrar sorulur
+    store.save(PARSE_OBJ_AS, "llm", origin="llm", can_fix=False, explanation="elle",
+               model=f"anthropic/claude-sonnet-5-5 istem v{PROMPT_VERSION}")
+    assert load_current(store, PARSE_OBJ_AS, "llm") is not None
+    store.save(PARSE_OBJ_AS, "llm", origin="llm", can_fix=True, explanation="-", code=GUVENLI,
+               model="anthropic/claude-haiku-5-5 istem v1")
+    assert load_current(store, PARSE_OBJ_AS, "llm") is not None  # çalışan codemod korunur
 
 
 def test_uretici_llm_olmadan_sadece_sablon(proje, tmp_path):
@@ -339,3 +366,100 @@ def test_codemod_komutu_yanlis_kullanim_dosyasi(proje, tmp_path, capsys):
     assert main(["codemod", str(proje), "pydantic", "1.10.13", "2.5.3",
                  "--usages", str(etki)]) == 1
     assert "aynı paket ve sürümlerle" in capsys.readouterr().out
+
+
+# --- Cumartesi: bilinen geçiş şablonu (pydantic Config -> model_config) -------------------------
+
+CONFIG_KAYNAK = '''from pydantic import BaseModel, Extra
+
+
+class A(BaseModel):
+    class Config:  # yorum
+        extra = Extra.allow
+        allow_population_by_field_name = True
+        schema_extra = {
+            "examples": [1],
+        }
+
+
+class B(BaseModel):
+    class Config:
+        """Belge."""
+        allow_mutation = False
+
+
+class C(BaseModel):
+    class Config:
+        fields = {"a": "b"}
+
+
+class E(BaseModel):
+    class Config:
+        min_version = "1.0"
+
+
+class D(BaseModel):
+    class Config:
+        @staticmethod
+        def schema_extra(schema):
+            pass
+'''
+
+
+def test_config_sablonu():
+    from code_update_bot.ecosystems.python.codemod_runner import run_codemod
+    from code_update_bot.ecosystems.python.codemod_templates import choose_template
+
+    sablon = choose_template(Change("pydantic", "1.10", "2.5", ChangeKind.REMOVED,
+                                    "pydantic.main.BaseModel.Config", None, "", "api_diff"))
+    assert sablon is not None and sablon.name == "config_dict" and sablon.vias == {"override"}
+    hedefler = [(i, satir.index("Config") + 1)
+                for i, satir in enumerate(CONFIG_KAYNAK.splitlines(), 1) if "class Config" in satir]
+    sonuc = run_codemod(sablon.code, CONFIG_KAYNAK, hedefler)
+    assert sonuc.ok, sonuc.error
+    yeni = sonuc.source
+    assert "from pydantic import ConfigDict, BaseModel\n" in yeni  # Extra artık kullanılmıyor
+    assert ('    model_config = ConfigDict(\n        extra="allow",\n        populate_by_name=True,\n'
+            '        json_schema_extra={\n            "examples": [1],\n        },\n    )\n') in yeni
+    assert "    model_config = ConfigDict(frozen=True)\n" in yeni  # allow_mutation tersine döner
+    # kaldırılmış anahtar (fields) ve metot içeren Config'lere dokunulmaz
+    assert 'class C(BaseModel):\n    class Config:\n        fields = {"a": "b"}' in yeni
+    assert "def schema_extra(schema):" in yeni
+    assert 'min_version = "1.0"' in yeni  # projenin kendi anahtarı: ConfigDict tip hatası verir
+    compile(yeni, "a.py", "exec")
+
+
+def test_sablon_degisince_onbellek_yenilenir(tmp_path):
+    from code_update_bot.core.codemod_store import CodemodStore
+    from code_update_bot.ecosystems.python.codemod import Unit
+
+    degisiklik = Change("pydantic", "1.10", "2.5", ChangeKind.REMOVED,
+                        "pydantic.main.BaseModel.Config", None, "", "api_diff")
+    store = CodemodStore(tmp_path)
+    store.save(degisiklik, "template", origin="template", can_fix=True, explanation="eski",
+               code="class Codemod(TargetedTransformer):\n    pass\n", model="eski")
+    sablon = choose_template(degisiklik)
+    kayit, sonuc = PythonCodemodGenerator(cache=tmp_path)._codemod_for(
+        Unit(degisiklik, "template", [], sablon), tmp_path, store, None, refresh=False)
+    assert sablon.code.strip() in kayit.code and not sonuc.cached
+
+
+def test_bos_kod_geri_bildirimle_tekrar_istenir(proje, tmp_path):
+    bos = {"can_fix": True, "code": "", "explanation": "-"}
+    evet = {"can_fix": True, "code": "Açıklama:\n" + LLM_KODU + "\nbitti",
+            "explanation": "TypeAdapter kullanır."}
+    llm = FakeLLM(bos, evet)
+    uretici = PythonCodemodGenerator(cache=tmp_path)
+    fixes = uretici.generate_and_apply(proje, kullanimlar()[2:], llm=lambda: llm)
+    assert uretici.results[0].status == "ready" and len(fixes) == 1  # blok metnin içinden alındı
+    assert "`code` field was EMPTY" in llm.istemler[1][0]
+
+
+def test_calismayan_son_kod_incelemek_icin_saklanir(proje, tmp_path):
+    tehlikeli = {"can_fix": True, "code": "import os\n" + GUVENLI, "explanation": "-"}
+    uretici = PythonCodemodGenerator(cache=tmp_path)
+    uretici.generate_and_apply(proje, kullanimlar()[2:], llm=lambda: FakeLLM(tehlikeli, tehlikeli))
+    hata = uretici.results[0].error
+    assert "son kod:" in hata
+    yol = Path(hata.split("son kod: ")[1].rstrip(")"))
+    assert yol.exists() and "import os" in yol.read_text()

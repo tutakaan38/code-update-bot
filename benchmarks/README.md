@@ -202,3 +202,94 @@ gerektiriyor (bilinçli olarak elenir). Süre: proje başına birkaç saniye (or
 |---|---|---|---|
 | sqlalchemy-mixins | `analyze --coverage` + `codemod --no-llm --verify --difftest --report` | 🔴 Yüksek | 22 kırık testin 21'i tek sebepten (`eagerload.py:63/65`, metin adlı yükleme seçenekleri); 4 kullanım LLM gerektiriyor; 56 olası kullanım; etkilenen 105 satırın 30'u hiçbir testte çalışmıyor (çoğu `examples/`) |
 | openapi-python-client | `codemod --verify --difftest` (döngüdeki LLM cevapları elle) + `report sonuc.json` | 🔴 Yüksek | 139 kırık test 10 sebebe gruplandı (108'i `Config` dönüşümü); 3 davranış farkı; 27 kullanım düzeltilemedi; bir test hâlâ eski `parse_obj`'u taklit ediyor (testin de güncellenmesi gerekiyor) |
+
+## Uçtan uca deneme ve bump-pydantic kıyası (28 Kasım 2026)
+
+`fix` komutu 4 projede baştan sona çalıştırıldı (API farkı → etki analizi + kapsam → codemod →
+doğrulama döngüsü → diferansiyel test → davranış testleri → rapor). pydantic projelerinde aynı
+kopyaya [bump-pydantic](https://github.com/pydantic/bump-pydantic) 0.8.0 uygulandı ve **aynı
+Verifier** ile ölçüldü. Komut:
+
+```bash
+uv run python benchmarks/compare.py              # LLM'siz (bu tablo)
+uv run python benchmarks/compare.py --llm        # Claude ile (ANTHROPIC_API_KEY gerekir)
+```
+
+Bu denemede LLM yoktu (API anahtarı yok): bot sadece hazır şablonları kullandı. Aşağıdaki
+sonuç botun **alt sınırı**.
+
+| Proje | Araç | Dosya | Satır | Doğru cevap satırı | Yeni sürümde testler (düzeltmeyle) | Bozulan | Süre |
+|---|---|---|---|---|---|---|---|
+| pydantic-yaml | bot (LLM'siz) | 7 | 33 | 11/46 | 8 hata (`ROOT_KEY` import'u) | 0 | 35 sn |
+| pydantic-yaml | bump-pydantic | 5 | 49 | 8/46 | 8 hata (`ROOT_KEY` import'u) | 0 | 8 sn |
+| openapi-python-client | bot (LLM'siz) | 35 | 664 | 221/257 | başlayamıyor (`Field(const=...)`) | - | 113 sn |
+| openapi-python-client | bump-pydantic | 27 | 1106 | 54/257 | başlayamıyor (`Field(const=...)`) | - | 106 sn |
+| flask-sqlalchemy | bot (LLM'siz) | 1 | 3 | 1/13 | 29 başarısız, 39 hata, 5 geçti | 0 | 39 sn |
+| sqlalchemy-mixins | bot (LLM'siz) | 16 | 48 | 16/62 | 22 başarısız, 54 geçti | 0 | 77 sn |
+
+Sütunlar: değişen `.py` dosyası ve satırı (botun ürettiği test dosyası ve bağımlılık satırı
+hariç; bump-pydantic bunları yapmıyor). "Doğru cevap satırı": `ground_truth/` listesindeki
+etkilenen satırlardan aracın değiştirdikleri (sadece dokunulup dokunulmadığına bakar,
+doğruluğuna değil; doğruluğu testler söyler). Süre: botta bütün adımlar (3 test çalıştırması,
+kapsam, diferansiyel test dahil), bump-pydantic'te sadece dönüşüm.
+
+**Ne çıktı?**
+
+- **Hiçbir araç LLM'siz bir projeyi yeşile çeviremedi.** pydantic projelerinde ikisi de aynı
+  tek engelde kalıyor: `pydantic.main.ROOT_KEY` (kaldırıldı) ve `Field(const=True)` (yerine
+  `Literal` gerekiyor). Bunlar ad/modül değişikliği değil, anlamı bilmeyi gerektiren
+  dönüşümler: LLM ya da elle düzeltme. Çarşamba'daki döngü denemesinde (LLM cevapları elle)
+  openapi-python-client'ın 306 testi bu sayede düzelmişti.
+- **İki araç birbirini tamamlıyor.** bump-pydantic sınıf düzeyindeki kalıpları dönüştürüyor
+  (`class Config` → `model_config`, validator'lar için TODO yorumu, `Optional` alanlara `= None`);
+  çağrı yerlerine dokunmuyor. Bot çağrı yerlerini düzeltiyor (`.dict()` → `.model_dump()`,
+  `parse_obj` → `model_validate`, `update_forward_refs` → `model_rebuild`, taşınan import'lar).
+  openapi-python-client'ta ikisinin birlikte dokunduğu doğru cevap satırı 248/257.
+- **Kıyastan öğrenilen şablon:** bump-pydantic'in `Config` dönüşümü bota hazır şablon olarak
+  eklendi (`config_dict`): sadece düz atamalı, bilinen anahtarlı `Config` sınıfları; anahtarlar
+  geçiş rehberine göre yeniden adlandırılıyor. Projenin kendi anahtarlarını taşıyan `Config`'lere
+  (pydantic-yaml'daki `min_version`) dokunulmuyor: ilk denemede bunlar `ConfigDict`'e yazılınca
+  pyright 5 yeni tip hatası buldu ve döngü şablonu geri çekti. bump-pydantic bu sınıfları da
+  dönüştürüyor. Şablonla openapi-python-client'ta 26 `Config` dönüştü (221/257, önceden 194).
+- **Bozulan test yok:** botun düzeltmeleri dört projede de daha önce geçen hiçbir testi bozmadı.
+- **bump-pydantic tek bir ayrıştırılamayan dosyada duruyor:** openapi-python-client'taki bir
+  Jinja şablonu (`.py` uzantılı) yüzünden bütün çalışma hata verdi; kıyas için o dosya
+  `--ignore` ile hariç tutuldu. Bot ayrıştırılamayan dosyaları atlıyor.
+
+**Davranış testleri:** openapi-python-client'ta 59 test (50 korunan davranış, 9 `xfail`),
+sqlalchemy-mixins'te 10 test üretildi. Eski sürümde hepsi geçiyor (beklenenler oradan);
+sqlalchemy-mixins'teki 10 test SQLAlchemy 2.0 + düzeltmeyle de geçiyor. pydantic-yaml ve
+flask-sqlalchemy'de test üretilmedi: aday fonksiyonlar ya isteğe bağlı bir pakete (`semver`)
+ihtiyaç duyuyor ya da diferansiyel test "girdiler değişen koda ulaşmadı" uyarısı verdi (bu
+fonksiyonlar için test yazılmıyor).
+
+**Denemede bulunan ve düzeltilen hatalar:**
+
+1. **CRLF satır sonlu dosyalarda yama uygulanamıyordu** (sqlalchemy-mixins): bot dosyaları `\n`
+   ile okuyup yazıyordu; yama `git apply` ile reddediliyordu, izole kopyada da bütün dosya
+   değişmiş görünüyordu. Artık satır sonu yamada ve yazarken korunuyor (`core/newlines.py`),
+   son satırda satır sonu olmayan dosyalar için git'in beklediği işaret ekleniyor.
+2. **Önbellekteki şablon codemod'u güncellenmiyordu:** botun şablonu değişse bile önbellekteki
+   eski kod kullanılıyordu. Artık şablon değişince önbellek yenileniyor (elle düzenlenmiş
+   codemod'lara dokunulmuyor).
+3. **Döngünün mesajı yanıltıcıydı:** şablon tip hatası yüzünden çıkarıldığında "testleri bozdu"
+   yazıyordu; artık "yeni tip hatası getirdi" yazıyor.
+4. **Diferansiyel test cümlesi bozuktu:** "26 girdinin 26 girdide artık hata veriyor" yerine
+   "26 girdiden 26 tanesinde artık hata veriyor".
+
+### LLM'li ilk deneme (29 Kasım 2026, kullanıcının makinesinde)
+
+`compare.py --llm` LLM'siz sonuçla neredeyse aynı çıktı (openapi-python-client 222/257,
+pydantic-yaml 14/46, testler değişmedi). Sebep `sonuc.json` dosyalarında görüldü: LLM
+(`claude-haiku-5-5`) 28 birimin 24'ünde "elle düzeltilmeli" dedi. İstemdeki "API yerine bir şey
+konmadan kaldırıldıysa reddet" kuralı, pydantic geçişindeki değişikliklerin çoğunu (`ROOT_KEY`,
+`DictStrAny`, `const`) kapsıyordu. Düzeltmeler:
+
+- İstem (v2): "yerine geçen belirtilmemiş" sadece API farkının bulamadığı anlamına geliyor; LLM
+  geçiş rehberinden ve koddan kendisi bulmalı. Red sadece kodda olmayan bilgi gerekiyorsa.
+- İlk red, gerekçesiyle bir kez sorgulanıyor (deneme hakkından sayılmıyor).
+- Kod yazan işlerde varsayılan model `claude-sonnet-5-5`.
+- Önbellekteki eski istemin redleri yok sayılıyor; çalışan codemod'lar korunuyor.
+- İkinci deneme de aynı çıktı: `claude-sonnet-5-5` zorunlu araç kullanımını (`tool_choice`)
+  kabul etmiyor, her istek 400 döndü. LLM istemcisi artık bu hatada "structured outputs"a
+  (`output_config.format`) geçiyor; şemalar bu biçime çevriliyor.

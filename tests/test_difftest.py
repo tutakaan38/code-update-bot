@@ -377,7 +377,7 @@ def test_codemod_difftest_komutu(iki_ortam, tmp_path, monkeypatch, capsys):
     assert kod == 0
     assert "Davranış karşılaştırması" in cikti
     assert "[FARK] hesap.alan.alan (fonksiyon, hesap/alan.py:4)" in cikti
-    assert "girdide sonuç değişti" in cikti and "[aynı] 1 fonksiyon/sınıf: ayni_kalan" in cikti
+    assert "tanesinde sonuç değişti" in cikti and "[aynı] 1 fonksiyon/sınıf: ayni_kalan" in cikti
 
 
 def test_aday_yoksa(tmp_path):

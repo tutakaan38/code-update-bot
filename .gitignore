@@ -22,6 +22,10 @@ tmp/
 # Benchmark: indirilen projeler ve sanal ortamları
 benchmarks/repos/
 benchmarks/.venvs/
+benchmarks/sonuclar/
+
+# fix komutunun çıktı klasörleri (rapor, yama, sonuç JSON'u)
+duzeltme-*/
 
 
 

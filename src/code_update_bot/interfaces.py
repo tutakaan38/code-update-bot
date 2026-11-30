@@ -35,6 +35,14 @@ class DependencyDetector(ABC):
                             version: str) -> DependencyUpdate:
         """Paketin bağımlılık dosyalarındaki aralığını yeni sürüme taşır (dosyaya YAZMAZ)."""
 
+    def latest_version(self, package: str) -> str:
+        """Paketin en son kararlı sürümü (fix komutu, --to verilmediğinde)."""
+        raise NotImplementedError("Bu ekosistemde en son sürümü bulma henüz yok")
+
+    def installed_version(self, python: Path | None, project: Path, package: str) -> str | None:
+        """Projenin ortamında kurulu sürüm (fix komutu, --from verilmediğinde)."""
+        raise NotImplementedError("Bu ekosistemde kurulu sürümü okuma henüz yok")
+
 
 class ApiDiffer(ABC):
     @abstractmethod

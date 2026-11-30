@@ -430,3 +430,24 @@ class PythonDetector(DependencyDetector):
     def update_declarations(self, project: Path, package: str,
                             version: str) -> DependencyUpdate:
         return update_declarations(project, package, version)
+
+    def latest_version(self, package: str) -> str:
+        try:
+            versions = self._fetch(package)
+        except OSError as e:
+            raise RuntimeError(f"{package} sürümleri PyPI'dan alınamadı ({e}); --to ile "
+                               "hedef sürümü verin.") from e
+        if not versions:
+            raise RuntimeError(f"{package} için PyPI'da kararlı sürüm bulunamadı; --to ile "
+                               "hedef sürümü verin.")
+        return str(versions[-1])
+
+    def installed_version(self, python: Path | None, project: Path, package: str) -> str | None:
+        from .environment import EnvironmentSetupError, installed_version
+
+        if python is None:
+            return None
+        try:
+            return installed_version(python, package)
+        except (EnvironmentSetupError, RuntimeError):
+            return None

@@ -577,12 +577,10 @@ def generate_inputs(plan: InputPlan, examples: int, required: set[str] | None = 
 # 3. ÇALIŞTIR: proje ortamında çalışan betik (projenin ortamında hypothesis gerekmez)
 # --------------------------------------------------------------------------------------
 
-HARNESS = r'''
-import dataclasses, enum, importlib, json, math, re, signal, sys, warnings
-warnings.simplefilter("ignore")
-spec = json.load(open(sys.argv[1], encoding="utf-8"))
-for root in reversed(spec["roots"]):
-    sys.path.insert(0, root)
+# Sonuçları karşılaştırılabilir düz veriye çeviren kod. Hem karşılaştırma betiğinde hem de
+# üretilen davranış testlerinde (testgen.py) AYNI metin kullanılır: test, karşılaştırmanın
+# gördüğü değeri görür.
+NORMALIZE = r'''
 ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 
 def normalize(value, depth=0):
@@ -614,6 +612,15 @@ def normalize(value, depth=0):
     if hasattr(value, "__attrs_attrs__"):
         return {"__type__": kind, "fields": {a.name: normalize(getattr(value, a.name, None), depth + 1) for a in value.__attrs_attrs__}}
     return {"__type__": kind, "repr": ADDRESS.sub("", repr(value))[:300]}
+'''
+
+HARNESS = r'''
+import dataclasses, enum, importlib, json, math, re, signal, sys, warnings
+warnings.simplefilter("ignore")
+spec = json.load(open(sys.argv[1], encoding="utf-8"))
+for root in reversed(spec["roots"]):
+    sys.path.insert(0, root)
+''' + NORMALIZE + r'''
 
 class CallTimeout(BaseException):
     pass
@@ -719,7 +726,8 @@ def compare_function(candidate: Candidate, inputs: list[dict], old: dict, new: d
 
     result = FunctionComparison(candidate.name, candidate.file, candidate.line, "same",
                                 inputs=len(inputs), strategy=plan.source,
-                                changes=list(candidate.changes), kind=candidate.kind)
+                                changes=list(candidate.changes), kind=candidate.kind,
+                                module=candidate.module, qualname=candidate.qualname)
     if "import_error" in old:
         result.status, result.reason = "error", f"eski sürümde yüklenemedi: {old['import_error']}"
         return result
@@ -736,6 +744,9 @@ def compare_function(candidate: Candidate, inputs: list[dict], old: dict, new: d
             continue
         all_errors &= "error" in before and "error" in after
         kind = compare_outputs(before, after)
+        expected = ({"error": before["error"]} if "error" in before
+                    else {"ok": before.get("ok")})
+        result.cases.append({"input": values, "old": expected, "same": kind is None})
         if kind is None:
             continue
         result.differences += 1

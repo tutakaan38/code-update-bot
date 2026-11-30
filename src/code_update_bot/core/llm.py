@@ -3,13 +3,19 @@
 Her istemci tek bir iş yapar: bir metin ve bir JSON şeması alır, şemaya uyan bir JSON
 nesnesi döndürür.
     - Claude API: "zorunlu araç kullanımı" (tool_choice) ile model cevabını mutlaka verilen
-      şemadaki aracı çağırarak verir; serbest metin dönmez.
+      şemadaki aracı çağırarak verir; serbest metin dönmez. Zorunlu araç kullanımını kabul
+      etmeyen modellerde (400, ör. claude-sonnet-5-5) istemci "structured outputs"a geçer:
+      cevap metni doğrudan JSON şemasına bağlanır (output_config.format).
     - Ollama: 'format' alanına JSON şeması verilir.
 
 Hangi sağlayıcı kullanılacak (öncelik sırasıyla):
     1. Komut satırı:      --llm anthropic|ollama   --model <ad>
     2. Ortam değişkenleri: CODE_UPDATE_BOT_LLM, CODE_UPDATE_BOT_MODEL
-    3. Varsayılan:         anthropic, claude-haiku-5-5
+    3. Varsayılan:         anthropic; model işe göre:
+                             sürüm notu analizi (metinden liste çıkarma): claude-haiku-5-5
+                             kod yazma (codemod, doğrulama düzeltmesi, test girdisi):
+                             claude-sonnet-5-5 (küçük model geçişi "elle düzeltilmeli" diye
+                             bırakıyordu)
 
 Claude için ANTHROPIC_API_KEY ortam değişkeni gerekir. Anahtar asla dosyaya veya
 önbelleğe yazılmaz.
@@ -28,6 +34,8 @@ from typing import Protocol
 
 DEFAULT_PROVIDER = "anthropic"
 DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "ollama": "llama3.1:8b"}
+# Kod yazan işler (codemod, doğrulama döngüsü, diferansiyel test stratejileri) için
+CODE_MODELS = {"anthropic": "claude-sonnet-5-5", "ollama": "llama3.1:8b"}
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
 RETRY_STATUS = {429, 500, 502, 503, 529}  # hız sınırı ve geçici sunucu hataları
@@ -85,6 +93,7 @@ class AnthropicClient:
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
+        self.json_mode = False  # zorunlu araç kullanımı reddedilince True (structured outputs)
 
     def build_request(self, system: str, prompt: str, schema: dict, *,
                       tool: str = DEFAULT_TOOL, description: str = DEFAULT_TOOL_DESCRIPTION) -> dict:
@@ -99,18 +108,103 @@ class AnthropicClient:
             "tool_choice": {"type": "tool", "name": tool},
         }
 
+    def build_json_request(self, system: str, prompt: str, schema: dict) -> dict:
+        """Zorunlu araç kullanımını desteklemeyen modeller için: cevap metni doğrudan şemaya
+        bağlanır (structured outputs, output_config.format)."""
+        return {
+            "model": self.model,
+            "max_tokens": 8192,
+            "system": system,
+            "messages": [{"role": "user", "content": prompt}],
+            "output_config": {"format": {"type": "json_schema", "schema": strict_schema(schema)}},
+        }
+
     def extract(self, system: str, prompt: str, schema: dict, *, tool: str = DEFAULT_TOOL,
                 description: str = DEFAULT_TOOL_DESCRIPTION) -> dict:
-        response = _post_json(
-            ANTHROPIC_URL,
-            self.build_request(system, prompt, schema, tool=tool, description=description),
-            {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION},
-            self.timeout,
-        )
-        for block in response.get("content", []):
-            if block.get("type") == "tool_use":
-                return block.get("input", {})
-        raise LLMError("Claude beklenen yapıda cevap vermedi (tool_use bloğu yok).")
+        headers = {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION}
+        if not self.json_mode:
+            try:
+                response = _post_json(
+                    ANTHROPIC_URL,
+                    self.build_request(system, prompt, schema, tool=tool,
+                                       description=description),
+                    headers, self.timeout)
+            except LLMError as error:
+                # Bazı modeller tool_choice "tool"/"any" kabul etmiyor (400): JSON çıktısına geç
+                if "tool_choice" not in str(error):
+                    raise
+                self.json_mode = True
+            else:
+                _check_stop(response)
+                for block in response.get("content", []):
+                    if block.get("type") == "tool_use":
+                        return block.get("input", {})
+                raise LLMError("Claude beklenen yapıda cevap vermedi (tool_use bloğu yok).")
+        response = _post_json(ANTHROPIC_URL, self.build_json_request(system, prompt, schema),
+                              headers, self.timeout)
+        _check_stop(response)
+        text = "".join(block.get("text", "") for block in response.get("content", [])
+                       if block.get("type") == "text")
+        try:
+            return from_strict(json.loads(text), schema)
+        except json.JSONDecodeError as error:
+            raise LLMError("Claude geçerli JSON döndürmedi.") from error
+
+
+def _check_stop(response: dict) -> None:
+    reason = response.get("stop_reason")
+    if reason == "max_tokens":
+        raise LLMError("Claude'un cevabı uzunluk sınırında kesildi (max_tokens).")
+    if reason == "refusal":
+        raise LLMError("Claude isteği yanıtlamayı reddetti.")
+
+
+# Structured outputs JSON Schema'nın bir alt kümesini kabul ediyor: her nesnede
+# additionalProperties false olmalı, sözlük (anahtarı serbest nesne) yok, sayı/uzunluk sınırları
+# yok. Botun şemaları bu biçime çevrilir; cevap geri çevrilir (sözlükler [{key, value}] olarak
+# gelir).
+UNSUPPORTED_KEYWORDS = ("minimum", "maximum", "minLength", "maxLength")
+
+
+def _is_map(schema: dict) -> bool:
+    return schema.get("type") == "object" and isinstance(schema.get("additionalProperties"),
+                                                          dict)
+
+
+def strict_schema(schema: dict) -> dict:
+    if not isinstance(schema, dict):
+        return schema
+    if _is_map(schema):
+        return {"type": "array", "items": {
+            "type": "object",
+            "properties": {"key": {"type": "string"},
+                           "value": strict_schema(schema["additionalProperties"])},
+            "required": ["key", "value"], "additionalProperties": False}}
+    out = {k: v for k, v in schema.items() if k not in UNSUPPORTED_KEYWORDS}
+    if "properties" in out:
+        out["properties"] = {k: strict_schema(v) for k, v in out["properties"].items()}
+        out["additionalProperties"] = False
+        # Bütün alanlar zorunlu: isteğe bağlı alanı model atlayabiliyor (codemod cevabında
+        # can_fix=true ama "code" yok). Gereksizse boş değer ("", []) verir.
+        out["required"] = list(out["properties"])
+    if "items" in out:
+        out["items"] = strict_schema(out["items"])
+    return out
+
+
+def from_strict(value, schema: dict):
+    """strict_schema ile çevrilmiş şemaya göre gelen cevabı asıl şemanın biçimine döndürür."""
+    if not isinstance(schema, dict):
+        return value
+    if _is_map(schema) and isinstance(value, list):
+        return {str(item.get("key")): from_strict(item.get("value"),
+                                                  schema["additionalProperties"])
+                for item in value if isinstance(item, dict)}
+    if isinstance(value, dict) and "properties" in schema:
+        return {k: from_strict(v, schema["properties"].get(k, {})) for k, v in value.items()}
+    if isinstance(value, list) and "items" in schema:
+        return [from_strict(v, schema["items"]) for v in value]
+    return value
 
 
 class OllamaClient:
@@ -140,10 +234,13 @@ class OllamaClient:
             raise LLMError("Ollama geçerli JSON döndürmedi.") from error
 
 
-def client_from_settings(provider: str | None = None, model: str | None = None) -> LLMClient:
-    """Komut satırı ve ortam değişkenlerine göre istemciyi oluşturur."""
+def client_from_settings(provider: str | None = None, model: str | None = None,
+                         purpose: str = "notes") -> LLMClient:
+    """Komut satırı ve ortam değişkenlerine göre istemciyi oluşturur. purpose: "notes" (sürüm
+    notu analizi) ya da "code" (kod yazan işler); sadece varsayılan modeli belirler."""
     provider = (provider or os.environ.get("CODE_UPDATE_BOT_LLM") or DEFAULT_PROVIDER).lower()
-    model = model or os.environ.get("CODE_UPDATE_BOT_MODEL") or DEFAULT_MODELS.get(provider)
+    defaults = CODE_MODELS if purpose == "code" else DEFAULT_MODELS
+    model = model or os.environ.get("CODE_UPDATE_BOT_MODEL") or defaults.get(provider)
     if provider == "anthropic":
         key = os.environ.get("ANTHROPIC_API_KEY")
         if not key:

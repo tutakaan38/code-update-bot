@@ -6,6 +6,8 @@ Bazı değişiklikler o kadar düzenli ki LLM'e sormak hem gereksiz masraf hem g
                    (BaseModel.dict -> BaseModel.model_dump, Table.tometadata -> to_metadata)
   import taşıma    aynı ad, başka modül:   from pydantic.parse import load_file
                                            -> from pydantic.deprecated.parse import load_file
+  bilinen geçiş    kütüphanenin geçiş rehberindeki kalıp (KNOWN): pydantic v1 `class Config:`
+                   -> v2 `model_config = ConfigDict(...)` (bump-pydantic kıyasında bulundu)
 
 Şablonlar da LLM'in yazdığı codemod'larla AYNI biçimde Python kodu üretir ve aynı yoldan geçer
 (güvenlik denetimi, ayrı süreç, kapsam denetimi, önbellek). Tek fark kodu kimin yazdığı.
@@ -85,8 +87,128 @@ class Codemod(TargetedTransformer):
 '''
 
 
+CONFIG_DICT = '''\
+class Codemod(TargetedTransformer):
+    """pydantic v1 `class Config:` -> v2 `model_config = ConfigDict(...)` (hazır şablon:
+    config_dict v{version}).
+
+    Sadece düz atamalardan oluşan Config sınıfları dönüştürülür; anahtarlar pydantic 2 geçiş
+    rehberine göre yeniden adlandırılır (orm_mode -> from_attributes ...), Extra.allow ->
+    "allow". Metot, tip açıklaması, kaldırılmış bir anahtar (fields, getter_dict ...) veya
+    projenin kendi anahtarını (pydantic'in tanımadığı) içeren Config'e dokunulmaz: elle (veya
+    LLM ile) düzeltilmeli.
+    """
+
+    RENAMED = {{
+        "allow_population_by_field_name": "populate_by_name",
+        "anystr_lower": "str_to_lower",
+        "anystr_strip_whitespace": "str_strip_whitespace",
+        "anystr_upper": "str_to_upper",
+        "keep_untouched": "ignored_types",
+        "max_anystr_length": "str_max_length",
+        "min_anystr_length": "str_min_length",
+        "orm_mode": "from_attributes",
+        "schema_extra": "json_schema_extra",
+        "validate_all": "validate_default",
+    }}
+    INVERTED = {{"allow_mutation": "frozen"}}
+    # pydantic 2'de geçerli anahtarlar (yeniden adlandırmadan sonra). Projenin kendi anahtarları
+    # (ör. min_version) v2'de ConfigDict'e yazılınca tip hatası verir: o Config'e dokunulmaz.
+    VALID = {{
+        "alias_generator", "allow_inf_nan", "arbitrary_types_allowed", "extra", "frozen",
+        "from_attributes", "ignored_types", "json_encoders", "json_schema_extra",
+        "populate_by_name", "str_max_length", "str_min_length", "str_strip_whitespace",
+        "str_to_lower", "str_to_upper", "title", "use_enum_values", "validate_assignment",
+        "validate_default",
+    }}
+    REMOVED = {{
+        "copy_on_model_validation", "error_msg_templates", "fields", "getter_dict",
+        "json_dumps", "json_loads", "post_init_call", "smart_union",
+        "underscore_attrs_are_private",
+    }}
+
+    def leave_ClassDef(self, original_node, updated_node):
+        if original_node.name.value != "Config" or not self.is_target(original_node):
+            return updated_node
+        if original_node.bases or original_node.decorators:
+            return updated_node
+        pairs = []
+        for index, statement in enumerate(updated_node.body.body):
+            if not isinstance(statement, cst.SimpleStatementLine):
+                return updated_node
+            for small in statement.body:
+                if isinstance(small, cst.Pass):
+                    continue
+                if index == 0 and isinstance(small, cst.Expr) and \\
+                        isinstance(small.value, cst.SimpleString):
+                    continue  # docstring
+                if not isinstance(small, cst.Assign) or len(small.targets) != 1 or \\
+                        not isinstance(small.targets[0].target, cst.Name):
+                    return updated_node
+                key = small.targets[0].target.value
+                value = small.value
+                if key in self.REMOVED:
+                    return updated_node
+                if key in self.INVERTED:
+                    if not (isinstance(value, cst.Name) and value.value in ("True", "False")):
+                        return updated_node
+                    value = cst.Name("False" if value.value == "True" else "True")
+                    key = self.INVERTED[key]
+                key = self.RENAMED.get(key, key)
+                if key not in self.VALID:
+                    return updated_node
+                if isinstance(value, cst.Attribute) and isinstance(value.value, cst.Name) and \\
+                        value.value.value == "Extra":
+                    value = cst.SimpleString('"' + value.attr.value + '"')
+                    self.remove_import("pydantic", "Extra")
+                pairs.append((key, value))
+        self.add_import("pydantic", "ConfigDict")
+        if len(pairs) <= 1:
+            args = [cst.Arg(value=v, keyword=cst.Name(k), equal=cst.AssignEqual(
+                whitespace_before=cst.SimpleWhitespace(""),
+                whitespace_after=cst.SimpleWhitespace(""))) for k, v in pairs]
+            call = cst.Call(func=cst.Name("ConfigDict"), args=args)
+        else:
+            line = cst.ParenthesizedWhitespace(indent=True,
+                                               last_line=cst.SimpleWhitespace("    "))
+            close = cst.ParenthesizedWhitespace(indent=True,
+                                                last_line=cst.SimpleWhitespace(""))
+            args = []
+            for number, (k, v) in enumerate(pairs):
+                last = number == len(pairs) - 1
+                args.append(cst.Arg(
+                    value=v.visit(_Indent()), keyword=cst.Name(k),
+                    equal=cst.AssignEqual(whitespace_before=cst.SimpleWhitespace(""),
+                                          whitespace_after=cst.SimpleWhitespace("")),
+                    comma=cst.Comma(whitespace_after=close if last else line)))
+            call = cst.Call(func=cst.Name("ConfigDict"), args=args,
+                            whitespace_before_args=line)
+        assign = cst.Assign(targets=[cst.AssignTarget(target=cst.Name("model_config"))],
+                            value=call)
+        return cst.SimpleStatementLine(body=[assign], leading_lines=updated_node.leading_lines)
+
+
+class _Indent(cst.CSTTransformer):
+    """Çok satırlı değer (ör. schema_extra sözlüğü) argüman olarak bir girinti içeri girer."""
+
+    def leave_ParenthesizedWhitespace(self, original_node, updated_node):
+        if not updated_node.indent:
+            return updated_node
+        return updated_node.with_changes(
+            last_line=cst.SimpleWhitespace(updated_node.last_line.value + "    "))
+'''
+
+# Kütüphanenin geçiş rehberinden bilinen, ad/modül değişikliği olmayan kalıplar
+KNOWN = {
+    "pydantic.main.BaseModel.Config": ("config_dict", frozenset({"override"}), CONFIG_DICT),
+}
+
+
 def choose_template(change: Change) -> Template | None:
     """Bu değişiklik için hazır bir şablon var mı?"""
+    if change.symbol in KNOWN:
+        name, vias, code = KNOWN[change.symbol]
+        return Template(name, vias, code.format(version=TEMPLATE_VERSION))
     if change.kind not in (ChangeKind.RENAMED, ChangeKind.DEPRECATED) or not change.new_symbol:
         return None
     old_parent, old_name = _split(change.symbol)

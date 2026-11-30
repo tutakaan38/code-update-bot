@@ -15,6 +15,8 @@
     code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --diff
     code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --usages etki.json --patch duzeltme.patch
     code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm      # sadece hazır şablonlar
+    code-update-bot fix ./proje --package pydantic                       # uçtan uca
+    code-update-bot fix ./proje --package pydantic --to 2.5.3 --apply    # dosyalara yaz
 """
 
 import argparse
@@ -23,13 +25,15 @@ import os
 import shlex
 import sys
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .core import newlines
 from .core.cache import ENV_VAR, cache_root
 from .core.changelog import analyze_documents, chunk_text, merge
 from .core.llm import client_from_settings
 from .core.notes import DEFAULT_MAX_CHARS, collect_notes, pypi_repository_url
+from .core.risk_report import describe_differences
 from .core.risk_report import load as load_result
 from .core.risk_report import render as render_report
 from .ecosystems import ECOSYSTEMS
@@ -37,6 +41,12 @@ from .ecosystems.python.codemod import unified_diff
 from .ecosystems.python.coverage_map import default_python
 from .ecosystems.python.environment import version_mismatch
 from .ecosystems.python.repair import collect_problems
+from .ecosystems.python.testgen import (
+    find_tests_directory,
+    generated_tests_name,
+    new_file_diff,
+    render_tests,
+)
 from .models import (
     Change,
     ChangeKind,
@@ -80,7 +90,9 @@ def _build_parser() -> argparse.ArgumentParser:
                        help="LLM'i çağırmadan hangi belgelerin gönderileceğini göster")
     notes.add_argument("--llm", choices=["anthropic", "ollama"],
                        help="LLM sağlayıcısı (varsayılan: anthropic)")
-    notes.add_argument("--model", help="model adı (varsayılan: claude-haiku-5-5 / llama3.1:8b)")
+    notes.add_argument("--model", help="model adı (varsayılan: sürüm notları için "
+                       "claude-haiku-5-5, kod yazan işler için claude-sonnet-5-5; ollama: "
+                       "llama3.1:8b)")
     notes.add_argument("--max-notes-chars", type=int, default=DEFAULT_MAX_CHARS,
                        help=f"LLM'e gidecek toplam metin sınırı (varsayılan: {DEFAULT_MAX_CHARS})")
     add_ecosystem(p)
@@ -153,6 +165,58 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
     add_ecosystem(p)
 
+    p = sub.add_parser(
+        "fix", help="Uçtan uca: sürümleri bulur, kodu düzeltir, doğrular, davranış testi üretir, "
+                    "risk raporu yazar (proje kodu çalışır!)",
+        description="Bütün adımlar tek komutta: API farkı -> etkilenen yerler (+ test kapsamı) "
+                    "-> codemod -> doğrulama döngüsü (izole kopyada pytest + pyright) -> "
+                    "diferansiyel test -> davranış testleri -> risk raporu. Sonuçlar çıktı "
+                    "klasörüne yazılır; proje dosyaları sadece --apply ile değişir.")
+    p.add_argument("project", type=Path)
+    p.add_argument("--package", required=True, help="yükseltilecek paket (ör. pydantic)")
+    p.add_argument("--to", dest="new", metavar="SÜRÜM",
+                   help="hedef sürüm (varsayılan: PyPI'daki en son kararlı sürüm)")
+    p.add_argument("--from", dest="old", metavar="SÜRÜM",
+                   help="şu anki sürüm (varsayılan: projenin ortamında kurulu olan)")
+    p.add_argument("--python", type=Path,
+                   help="projenin sanal ortamındaki python (varsayılan: proje/.venv)")
+    p.add_argument("--changes", type=Path, metavar="DOSYA",
+                   help="'diff --output' ile kaydedilmiş değişiklik listesi")
+    p.add_argument("--output-dir", type=Path, metavar="KLASÖR",
+                   help="rapor, yama, JSON ve testlerin yazılacağı klasör (varsayılan: "
+                        "./duzeltme-<proje>-<paket>-<sürüm>)")
+    p.add_argument("--apply", action="store_true",
+                   help="düzeltmeyi ve üretilen testleri proje dosyalarına yaz (proje git "
+                        "deposu olmalı ve değişecek dosyalarda kaydedilmemiş değişiklik "
+                        "olmamalı)")
+    p.add_argument("--force", action="store_true",
+                   help="--apply ile: git denetimini atla")
+    p.add_argument("--llm", choices=["anthropic", "ollama"],
+                   help="LLM sağlayıcısı (varsayılan: anthropic)")
+    p.add_argument("--model", help="model adı")
+    p.add_argument("--no-llm", action="store_true",
+                   help="LLM'i hiç çağırma: sadece hazır şablonlar, önbellek ve tip açıklamaları")
+    p.add_argument("--notes", action="store_true",
+                   help="sürüm notlarını ve geçiş rehberini de LLM ile analiz et")
+    p.add_argument("--refresh", action="store_true", help="önbellekteki codemod'ları yok say")
+    p.add_argument("--test-args", default="", metavar="ARGÜMANLAR",
+                   help="pytest'e verilecek ek argümanlar (tek metin)")
+    p.add_argument("--max-attempts", type=int, default=3, metavar="N",
+                   help="doğrulama döngüsünde en fazla deneme (varsayılan 3)")
+    p.add_argument("--difftest-examples", type=int, default=30, metavar="N",
+                   help="diferansiyel testte fonksiyon başına girdi (varsayılan 30)")
+    p.add_argument("--no-difftest", action="store_true",
+                   help="diferansiyel testi ve davranış testi üretimini atla")
+    p.add_argument("--no-coverage", action="store_true",
+                   help="etkilenen satırların test kapsamını ölçme")
+    p.add_argument("--no-pyright", action="store_true",
+                   help="olası kullanımları pyright ile doğrulama")
+    p.add_argument("--no-dependency-update", action="store_true",
+                   help="bağımlılık dosyasındaki sürüm aralığını değiştirme")
+    p.add_argument("--keep", action="store_true", help="izole kopyaları silme")
+    p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
+    add_ecosystem(p)
+
     p = sub.add_parser("report", help="Kaydedilmiş 'codemod --json' sonucundan risk raporu")
     p.add_argument("result", type=Path, help="'codemod ... --json > sonuc.json' çıktısı")
     p.add_argument("--output", type=Path, metavar="DOSYA",
@@ -191,6 +255,8 @@ def main(argv: list[str] | None = None) -> int:
             _analyze(eco, args)
         elif args.command == "codemod":
             return _codemod(eco, args)
+        elif args.command == "fix":
+            return _fix(eco, args)
         elif args.command == "report":
             return _report(args)
     except NotImplementedError as e:
@@ -233,9 +299,11 @@ def _warn_version(python: Path, package: str, expected: str) -> None:
         _log(f"UYARI: {problem}\n  pyright tipleri bu ortamdan okuyor; sonuçlar etkilenebilir.")
 
 
-def _find_usages(eco, args, project: Path) -> list[Usage]:
-    """analyze ve codemod'un ortak adımı: değişiklikler -> kullanımlar -> (pyright)."""
-    if args.changes:
+def _find_usages(eco, args, project: Path, changes: list[Change] | None = None) -> list[Usage]:
+    """analyze, codemod ve fix'in ortak adımı: değişiklikler -> kullanımlar -> (pyright)."""
+    if changes is not None:
+        pass
+    elif args.changes:
         changes = _load_changes(args.changes)
     else:
         changes = eco.differ.diff(args.package, args.old, args.new)
@@ -298,16 +366,29 @@ UNIT_TEXT = {
 ORIGIN_TEXT = {"template": "şablon", "llm": "LLM", "user": "elle düzenlenmiş"}
 
 
-def _codemod(eco, args) -> int:
-    """Codemod üretimi: kullanımlar -> codemod (önbellek / şablon / LLM) -> diff -> (doğrulama)."""
-    project = args.project.resolve()
-    if args.usages:
-        usages = _load_usages(args.usages, args)
-    else:
-        usages = _find_usages(eco, args, project)
+@dataclass
+class Run:
+    """codemod ve fix komutlarının ortak boru hattının sonucu."""
 
+    usages: list
+    fixes: list
+    results: list
+    skipped: list
+    files: dict
+    deps: object
+    verification: object
+    attempts: list
+    attempts_best: int
+    differential: object
+    patch: str
+    data: dict
+
+
+def _pipeline(eco, args, project: Path, usages: list[Usage]) -> Run:
+    """kullanımlar -> codemod (önbellek / şablon / LLM) -> (doğrulama döngüsü) ->
+    (diferansiyel test) -> diff + JSON sonucu."""
     def factory():
-        llm = client_from_settings(args.llm, args.model)
+        llm = client_from_settings(args.llm, args.model, purpose="code")
         _log(f"Şablona uymayan değişiklikler için LLM: {llm.provider}/{llm.model}")
         return llm
 
@@ -322,7 +403,7 @@ def _codemod(eco, args) -> int:
     skipped = getattr(generator, "skipped", [])
 
     files, deps = _collect_files(eco, args, project, generator)
-    verification, attempts = None, []
+    verification, attempts, attempts_best = None, [], 0
     if args.verify:
         _log("Doğrulama: testler proje kodunu ve yeni kütüphaneyi çalıştırır.")
         python = _python_for(args, project)
@@ -376,10 +457,8 @@ def _codemod(eco, args) -> int:
             python=_python_for(args, project), package=args.package, old_version=args.old,
             new_version=args.new, llm=None if args.no_llm else factory,
             examples=args.difftest_examples, keep=args.keep, progress=_log)
-    patch = "".join(unified_diff(before, after, file)
+    patch = "".join(unified_diff(before, after, file, newlines.detect(project / file))
                     for file, (before, after) in sorted(files.items()))
-    if args.patch:
-        args.patch.write_text(patch, encoding="utf-8")
     results = getattr(generator, "results", [])
 
     data = {
@@ -406,6 +485,24 @@ def _codemod(eco, args) -> int:
         "differential": asdict(differential) if differential else None,
         "patch": patch,
     }
+    return Run(usages, fixes, results, skipped, files, deps, verification, attempts,
+               attempts_best, differential, patch, data)
+
+
+def _codemod(eco, args) -> int:
+    """Codemod üretimi: kullanımlar -> codemod (önbellek / şablon / LLM) -> diff -> (doğrulama)."""
+    project = args.project.resolve()
+    if args.usages:
+        usages = _load_usages(args.usages, args)
+    else:
+        usages = _find_usages(eco, args, project)
+    run = _pipeline(eco, args, project, usages)
+    fixes, results, skipped, deps = run.fixes, run.results, run.skipped, run.deps
+    verification, attempts, attempts_best = run.verification, run.attempts, run.attempts_best
+    differential, patch, data = run.differential, run.patch, run.data
+    if args.patch:
+        args.patch.write_text(patch, encoding="utf-8")
+
     report = None
     if args.report:
         report, markdown = render_report(data)
@@ -473,6 +570,221 @@ def _codemod(eco, args) -> int:
     return 0 if verification is None or verification.success else 1
 
 
+GENERATED_MARK = "Code Update Bot tarafından üretilen davranış testleri"
+
+
+def _fix(eco, args) -> int:
+    """Uçtan uca: sürümler -> API farkı -> kullanımlar (+ kapsam) -> codemod -> doğrulama
+    döngüsü -> diferansiyel test -> davranış testleri -> rapor + yama + JSON -> (--apply)."""
+    project = args.project.resolve()
+    if not project.is_dir():
+        raise FileNotFoundError(f"Proje klasörü bulunamadı: {project}")
+    python = _python_for(args, project)
+    # codemod komutunun seçenekleri: fix'te hepsi açık (ayrıntı için codemod --help)
+    args.verify, args.difftest = True, not args.no_difftest
+    args.notes_file, args.max_notes_chars = [], DEFAULT_MAX_CHARS
+
+    # 1. Sürümler
+    if args.old is None:
+        try:
+            args.old = eco.detector.installed_version(python, project, args.package)
+        except NotImplementedError:
+            args.old = None
+        if args.old is None:
+            raise RuntimeError(f"{args.package} projenin ortamında bulunamadı ({python}); "
+                               "şu anki sürümü --from ile verin.")
+    if args.new is None:
+        args.new = eco.detector.latest_version(args.package)
+    if _not_newer(args.old, args.new):
+        print(f"{args.package} {args.old} zaten {args.new} veya daha yeni; yapılacak bir şey yok.")
+        return 0
+    _log(f"[1/6] {args.package} {args.old} -> {args.new}: API farkı")
+    if args.changes:
+        changes = _load_changes(args.changes)
+    else:
+        changes = eco.differ.diff(args.package, args.old, args.new)
+    if args.notes:
+        changes = _with_notes(eco, args, changes)
+
+    # 2. Etkilenen yerler ve test kapsamı
+    _log(f"[2/6] Etki analizi: {len(changes)} değişiklik projede aranıyor")
+    usages = _find_usages(eco, args, project, changes)
+    if usages and not args.no_coverage:
+        _log("      Test kapsamı: projenin testleri coverage ile çalışıyor (eski sürüm)")
+        try:
+            usages = eco.analyzer.add_coverage(project, usages, python=python,
+                                               coverage_file=None,
+                                               test_args=shlex.split(args.test_args))
+        except (RuntimeError, OSError) as e:
+            _log(f"      Kapsam ölçülemedi, devam ediliyor: {str(e).splitlines()[0][:200]}")
+    if not usages:
+        print(f"{args.package} {args.old} -> {args.new}: projede etkilenen kullanım bulunamadı.")
+        return 0
+
+    # 3-5. Codemod, doğrulama döngüsü, diferansiyel test
+    _log(f"[3/6] Codemod: {len(usages)} kullanım")
+    _log("[4/6] Doğrulama ve [5/6] diferansiyel test sırayla çalışacak")
+    run = _pipeline(eco, args, project, usages)
+    data = run.data
+
+    # 6. Davranış testleri
+    tests_text, tests_file, counts = None, "", Counter()
+    if run.differential is not None:
+        tests_text, counts = render_tests(run.differential, args.package, args.old, args.new)
+    if tests_text:
+        folder = find_tests_directory(project)
+        tests_file = f"{folder}/{generated_tests_name(args.package)}" if folder else \
+            generated_tests_name(args.package)
+        existing = project / tests_file
+        if existing.exists() and GENERATED_MARK not in existing.read_text(encoding="utf-8"):
+            _log(f"      {tests_file} projede var ve bot üretmemiş: üzerine yazılmayacak")
+            tests_file = ""
+    _log("[6/6] Davranış testleri: " + (f"{counts['same'] + counts['changed']} test"
+                                          if tests_file else "üretilecek test yok"))
+    patch = run.patch
+    if tests_file:
+        existing = project / tests_file
+        patch += (unified_diff(existing.read_text(encoding="utf-8"), tests_text, tests_file,
+                               newlines.detect(existing))
+                  if existing.exists() else new_file_diff(tests_text, tests_file))
+        data["generated_tests"] = {"file": tests_file, "same": counts["same"],
+                                   "changed": counts["changed"], "applied": False}
+    data["patch"] = patch
+
+    # Uygulama (isteğe bağlı)
+    writes = {file: after for file, (_, after) in run.files.items()}
+    if tests_file:
+        writes[tests_file] = tests_text
+    applied, apply_problem = False, ""
+    if args.apply and writes:
+        apply_problem = _apply_problem(project, sorted(writes), run.verification, args.force)
+        if not apply_problem:
+            for file, text in writes.items():
+                target = project / file
+                target.parent.mkdir(parents=True, exist_ok=True)
+                newlines.write(target, text)  # var olan dosyanın satır sonu korunur
+            applied = True
+            if tests_file:
+                data["generated_tests"]["applied"] = True
+    data["applied"] = applied
+
+    # Çıktılar
+    out = (args.output_dir or Path.cwd() / f"duzeltme-{project.name}-{args.package}-"
+           f"{args.new}").resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    report, markdown = render_report(data)
+    data["risk"] = {"level": report.level.value, "reasons": report.reasons,
+                    "actions": report.actions}
+    (out / "rapor.md").write_text(markdown, encoding="utf-8")
+    (out / "sonuc.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                                    encoding="utf-8")
+    (out / "duzeltme.patch").write_text(patch, encoding="utf-8")
+    if tests_file:
+        (out / Path(tests_file).name).write_text(tests_text, encoding="utf-8")
+    success = run.verification is None or run.verification.success
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0 if success else 1
+    _print_fix_summary(args, project, run, report, out, tests_file, counts, applied,
+                       apply_problem)
+    return 0 if success else 1
+
+
+def _not_newer(old: str, new: str) -> bool:
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        return Version(new) <= Version(old)
+    except InvalidVersion:
+        return old == new
+
+
+def _apply_problem(project: Path, files: list[str], verification, force: bool) -> str:
+    """--apply neden yapılamaz ('' = yapılabilir)."""
+    if verification is not None and verification.regressions and not force:
+        return (f"düzeltme {len(verification.regressions)} testi bozuyor; yine de yazmak için "
+                "--force")
+    if force:
+        return ""
+    import subprocess
+
+    try:
+        proc = subprocess.run(["git", "-C", str(project), "status", "--porcelain", "--",
+                               *files], capture_output=True, text=True, timeout=60,
+                              check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return "git çalıştırılamadı; değişiklikleri geri alabilmek için git gerekli (--force)"
+    if proc.returncode != 0:
+        return ("proje bir git deposu değil; değişiklikleri geri alabilmek için git gerekli "
+                "(yine de yazmak için --force)")
+    dirty = [line[3:] for line in proc.stdout.splitlines() if not line.startswith("??")]
+    if dirty:
+        return (f"değişecek dosyalarda kaydedilmemiş değişiklik var: {', '.join(dirty[:5])}"
+                " (önce commit edin ya da --force)")
+    return ""
+
+
+def _print_fix_summary(args, project, run, report, out, tests_file, counts, applied,
+                       apply_problem) -> None:
+    usages = run.usages
+    certain = sum(1 for u in usages if u.certain)
+    covered = sum(1 for u in usages if u.covered_by_tests)
+    measured = any(u.covered_by_tests is not None for u in usages)
+    print(f"\n{args.package} {args.old} -> {args.new}  ({project.name})")
+    print(f"  Etkilenen yer:  {len(usages)} (kesin {certain}, olası {len(usages) - certain})"
+          + (f"; testlerle çalışan: {covered}" if measured else ""))
+    fixed = sum(len(f.usages) for f in run.fixes)
+    code_files = len({f.file for f in run.fixes})
+    origins = Counter(r.origin for r in run.results if r.status == "ready")
+    origin_text = ", ".join(f"{ORIGIN_TEXT.get(k, k)} {v}" for k, v in sorted(origins.items()))
+    manual = sum(1 for r in run.results if r.status != "ready")
+    print(f"  Düzeltme:       {fixed} yer, {code_files} dosya"
+          + (f" ({origin_text} birim)" if origin_text else "")
+          + (f"; düzeltilemeyen birim: {manual}" if manual else "")
+          + (f"; atlanan kullanım: {len(run.skipped)}" if run.skipped else ""))
+    v = run.verification
+    if v is not None:
+        tries = f" (deneme {run.attempts_best}/{len(run.attempts)})" if len(run.attempts) > 1 \
+            else ""
+        print(f"  Doğrulama:      {'DOĞRULANDI' if v.success else 'doğrulanamadı'}: "
+              f"{_attempt_line(v)}{tries}")
+    d = run.differential
+    if d is not None:
+        status = Counter(f.status for f in d.functions)
+        if d.functions:
+            print(f"  Davranış:       {len(d.functions)} fonksiyon/sınıf: "
+                  f"{status.get('same', 0)} aynı, {status.get('different', 0)} farklı"
+                  + "".join(f", {status[k]} {t}" for k, t in
+                            (("error", "hata"), ("untestable", "denenemedi"),
+                             ("nondeterministic", "deterministik değil")) if status.get(k)))
+        elif d.notes:
+            print(f"  Davranış:       {d.notes[0][:150]}")
+    if tests_file:
+        print(f"  Üretilen test:  {tests_file} ({counts['same']} korunan davranış"
+              + (f", {counts['changed']} xfail" if counts["changed"] else "") + ")")
+    print(f"  Risk:           {RISK_TEXT[report.level]}")
+    for reason in report.reasons[:3]:
+        print(f"    - {reason}")
+    if report.actions:
+        print("  Yapılması gerekenler:")
+        for number, action in enumerate(report.actions[:5], 1):
+            print(f"    {number}. {action[:220]}")
+        if len(report.actions) > 5:
+            print(f"    ... ve {len(report.actions) - 5} madde daha (raporda)")
+    print(f"\nÇıktılar: {out}/")
+    print("  rapor.md, sonuc.json, duzeltme.patch"
+          + (f", {Path(tests_file).name}" if tests_file else ""))
+    if applied:
+        print(f"Düzeltme proje dosyalarına YAZILDI. İncelemek: git -C {project} diff; geri "
+              f"almak: git -C {project} checkout -- . (yeni test dosyasını da silin)")
+    else:
+        if apply_problem:
+            print(f"--apply yapılmadı: {apply_problem}")
+        print("Proje dosyaları DEĞİŞTİRİLMEDİ. Uygulamak için --apply ya da: "
+              f"git -C {project} apply {out / 'duzeltme.patch'}")
+
+
+
 DIFF_KIND_TEXT = {
     "result_changed": "sonuç değişti", "now_raises": "artık hata veriyor",
     "no_longer_raises": "artık hata vermiyor", "exception_changed": "hata türü değişti",
@@ -488,10 +800,8 @@ def _print_differential(result, args) -> None:
     for item in groups.get("different", []):
         kind = "sınıf" if item.kind == "class" else "fonksiyon"
         if item.kinds:
-            what = ", ".join(f"{count} girdide {DIFF_KIND_TEXT.get(k, k)}"
-                             for k, count in sorted(item.kinds.items(), key=lambda kv: -kv[1]))
             print(f"  [FARK] {item.function} ({kind}, {item.file}:{item.line}): "
-                  f"{item.inputs} girdinin {what}")
+                  f"{describe_differences(item.inputs, item.kinds)}")
         else:
             print(f"  [FARK] {item.function} ({kind}): {item.reason}")
         for example in item.examples[:2]:

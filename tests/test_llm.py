@@ -85,3 +85,62 @@ def test_gecersiz_anahtar_anlasilir_mesaj(monkeypatch):
     monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(LLMError, match="geçersiz"):
         llm._post_json("https://x", {}, {}, 1)
+
+
+# --- zorunlu araç kullanımını kabul etmeyen modeller (claude-sonnet-5-5: 400) -------------------
+
+STRATEJI_SEMASI = {
+    "type": "object",
+    "properties": {"testable": {"type": "boolean"},
+                   "strategies": {"type": "object", "additionalProperties": {"type": "string"}}},
+    "required": ["testable"],
+}
+
+
+def test_tool_choice_reddedilince_json_ciktisina_gecer(monkeypatch):
+    istekler = []
+
+    def fake_post(url, body, headers, timeout):
+        istekler.append(body)
+        if "tool_choice" in body:
+            raise LLMError('LLM isteği başarısız (400): {"message":"tool_choice: type \\"tool\\" '
+                           'and \\"any\\" are not supported for this model."}')
+        cevap = {"testable": True, "strategies": [{"key": "x", "value": "st.integers()"}]}
+        return {"stop_reason": "end_turn",
+                "content": [{"type": "text", "text": json.dumps(cevap)}]}
+
+    monkeypatch.setattr(llm, "_post_json", fake_post)
+    istemci = AnthropicClient("k", "claude-sonnet-5-5")
+    assert istemci.extract("s", "p", STRATEJI_SEMASI) == {
+        "testable": True, "strategies": {"x": "st.integers()"}}  # sözlük geri çevrildi
+    sema = istekler[1]["output_config"]["format"]["schema"]
+    assert sema["additionalProperties"] is False
+    assert sema["properties"]["strategies"]["type"] == "array"
+    # ikinci çağrı doğrudan JSON çıktısıyla gider (tekrar 400 almaz)
+    istemci.extract("s", "p", STRATEJI_SEMASI)
+    assert len(istekler) == 3 and "tool_choice" not in istekler[2]
+
+
+def test_baska_400_hatasi_gizlenmez(monkeypatch):
+    def fake_post(*a):
+        raise LLMError("LLM isteği başarısız (400): invalid model")
+
+    monkeypatch.setattr(llm, "_post_json", fake_post)
+    with pytest.raises(LLMError, match="invalid model"):
+        AnthropicClient("k", "m").extract("s", "p", SCHEMA)
+
+
+def test_kesilen_cevap_hata_verir(monkeypatch):
+    istemci = AnthropicClient("k", "m")
+    istemci.json_mode = True
+    monkeypatch.setattr(llm, "_post_json", lambda *a: {"stop_reason": "max_tokens",
+                                                       "content": [{"type": "text", "text": "{"}]})
+    with pytest.raises(LLMError, match="max_tokens"):
+        istemci.extract("s", "p", SCHEMA)
+
+
+def test_json_semasinda_butun_alanlar_zorunlu():
+    sema = llm.strict_schema({"type": "object", "properties": {"a": {"type": "string"},
+                                                               "b": {"type": "string"}},
+                              "required": ["a"]})
+    assert sema["required"] == ["a", "b"] and sema["additionalProperties"] is False

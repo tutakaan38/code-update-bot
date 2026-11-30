@@ -26,6 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ...core import newlines
 from ...core.cache import cache_root
 from ...core.codemod_store import CodemodStore, StoredCodemod
 from ...core.llm import LLMClient, LLMError
@@ -48,7 +49,7 @@ from .repair import (
     problem_feedback,
 )
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2  # 2: 'yerine bir şey yoksa reddet' kuralı kaldırıldı; red sorgulanıyor
 MAX_ATTEMPTS = 2  # ilk deneme + öz-test hatasıyla bir düzeltme
 MAX_REPAIRS = 6  # doğrulama döngüsünün bir turunda en fazla kaç birim için LLM'e sorulur
 MAX_PATTERN_CHARS = 300  # LLM'in arama kalıbı (aşırı geri izlemeye karşı kısa tutulur)
@@ -59,7 +60,10 @@ SELF_TEST_FILES = 3
 
 SYSTEM_PROMPT = """You write LibCST codemods that migrate Python code to a new version of a \
 library. You only write code that transforms syntax trees: never read or write files, run \
-commands or access the network. If a change cannot be migrated mechanically and safely, say so."""
+commands or access the network. You know the library's migration guides; use that knowledge. \
+Every codemod you write is run on an isolated copy of the project and verified with the \
+project's tests and a type checker; a codemod that breaks anything is rolled back \
+automatically. So attempt the migration whenever a reasonable rewrite exists."""
 
 PROMPT_TEMPLATE = """Library: {package} {old} -> {new}
 Change: {kind} `{symbol}`
@@ -93,8 +97,18 @@ file/OS/network access, no eval/exec/getattr/open, no dunder attributes except _
 cst.parse_statement are fine for new fragments.
 - The codemod must handle every usage shown and other usages of the same API written the same way.
 
-Set can_fix=false (and leave code empty) if the change needs a human decision, depends on \
-runtime behavior, or the API was removed without a replacement.
+"Replacement: not stated" only means the API diff did not detect one. Find the \
+replacement yourself from the library's migration guide and from the code shown, for example:
+- pydantic `DictStrAny` -> `Dict[str, Any]` (add the `typing` imports)
+- pydantic `Field("header", const=True)` on `x: str` -> annotate `x: Literal["header"]` and drop \
+`const=True` (the value is in the code)
+- SQLAlchemy `joinedload("rel")` -> `joinedload(Model.rel)` when the model is visible in the code
+- a name that moved to another module -> import it from the new module
+
+Set can_fix=false (and leave code empty) ONLY if no rewrite of the target statements can keep \
+the code working: the fix needs information that is not in the code shown, a choice between \
+behaviors the code does not determine, or a redesign far beyond the target statements. "The \
+API was removed" or "the behavior might differ slightly" is not a reason: the tests will tell.
 
 Example of a valid codemod (method rename):
 
@@ -117,6 +131,16 @@ Previous code:
 
 Fix the problem and return the complete corrected codemod."""
 
+CHALLENGE_TEMPLATE = """
+
+You answered can_fix=false: {explanation}
+
+Reconsider. Your codemod will be verified with the project's tests and rolled back if it breaks \
+anything, so a reasonable attempt costs nothing. If any rewrite of the target statements could \
+make the code work with {package} {new} (from the migration guide or from the code shown), \
+write it now. Keep can_fix=false only if the fix truly needs information that is not in the \
+code, and say exactly what is missing."""
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -128,7 +152,7 @@ SCHEMA = {
     "required": ["can_fix", "explanation"],
 }
 
-FENCE_RE = re.compile(r"^```(?:python)?\s*\n(.*?)\n```\s*$", re.DOTALL)
+FENCE_RE = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)\n[ \t]*```", re.DOTALL)
 IDENTIFIER_RE = re.compile(r"[A-Za-z_]\w*")
 
 
@@ -234,8 +258,33 @@ def build_prompt(change: Change, examples: str, feedback: str = "") -> str:
 def clean_code(code: str) -> str:
     """LLM kodu markdown bloğu içinde gönderdiyse bloğu açar."""
     code = code.strip()
-    match = FENCE_RE.match(code)
+    match = FENCE_RE.search(code)  # kod bloğunun önünde/arkasında açıklama da olabilir
     return (match.group(1) if match else code).strip() + "\n"
+
+
+def _save_failed(store: CodemodStore, unit: Unit, code: str, error: str) -> str:
+    """Çalışmayan son LLM kodunu incelemek için önbelleğe yazar (kullanılmaz). Yol ya da ''."""
+    if not code.strip():
+        return ""
+    folder = store.root / "basarisiz"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        name = re.sub(r"[^0-9A-Za-z]+", "_", unit.change.symbol)[:80].strip("_") or "codemod"
+        path = folder / f"{name}.py"
+        path.write_text(f"# HATA: {' '.join(error.split())[:500]}\n\n{code}", encoding="utf-8")
+        return str(path)
+    except OSError:
+        return ""
+
+
+def load_current(store: CodemodStore, change: Change, unit: str) -> StoredCodemod | None:
+    """Önbellekten okur; eski bir istemle verilmiş "elle düzeltilmeli" cevabını yok sayar (yeni
+    istem aynı değişikliği düzeltebilir). Çalışan codemod'lar ve elle düzenlenenler korunur."""
+    stored = store.load(change, unit)
+    if stored is not None and stored.origin == "llm" and not stored.can_fix and \
+            f"istem v{PROMPT_VERSION}" not in stored.model:
+        return None
+    return stored
 
 
 class _LazyLLM:
@@ -332,10 +381,9 @@ def remap_positions(old: str, new: str,
     return result
 
 
-def unified_diff(before: str, after: str, file: str) -> str:
-    return "".join(difflib.unified_diff(before.splitlines(keepends=True),
-                                        after.splitlines(keepends=True),
-                                        fromfile=f"a/{file}", tofile=f"b/{file}"))
+def unified_diff(before: str, after: str, file: str, newline: str = "\n") -> str:
+    """Birleşik diff. newline: dosyanın satır sonu (yama için; bkz. core/newlines.py)."""
+    return newlines.unified_diff(before, after, file, newline)
 
 
 # --------------------------------------------------------------------------------------
@@ -378,8 +426,8 @@ class PythonCodemodGenerator(CodemodGenerator):
         """verification: doğrulama döngüsünden gelen hata (istemin sonuna eklenir ve öz-test
         hatalarıyla birlikte her denemede kalır)."""
         examples = build_examples(project, unit.usages)
-        feedback, error = "", ""
-        for _ in range(MAX_ATTEMPTS):
+        feedback, error, challenged, tries, code = "", "", False, 0, ""
+        while tries < MAX_ATTEMPTS:  # reddin sorgulanması deneme hakkından sayılmaz
             try:
                 prompt = build_prompt(unit.change, examples, verification + feedback)
                 answer = client.extract(SYSTEM_PROMPT, prompt,
@@ -390,10 +438,23 @@ class PythonCodemodGenerator(CodemodGenerator):
             explanation = " ".join(str(answer.get("explanation", "")).split())
             model = f"{client.provider}/{client.model} istem v{PROMPT_VERSION}"
             if not answer.get("can_fix"):
+                if not challenged:
+                    # Model kolayca "elle düzeltilmeli" diyordu: bir kez gerekçesini sorgula
+                    challenged = True
+                    feedback = CHALLENGE_TEMPLATE.format(
+                        explanation=explanation or "(gerekçe yok)",
+                        package=unit.change.package, new=unit.change.new_version)
+                    continue
                 return store.save(unit.change, "llm", origin="llm", can_fix=False,
                                   explanation=explanation or "LLM gerekçe vermedi",
                                   model=model), ""
+            tries += 1
             code = clean_code(str(answer.get("code", "")))
+            if not code.strip():
+                error = "can_fix=true verdin ama 'code' alanı boş."
+                feedback = ("\n\nYour previous answer set can_fix=true but the `code` field was "
+                            "EMPTY. Put the complete codemod source in `code`.")
+                continue
             # Doğrulamadan doğan birimde arama kalıbı: diğer sorunlu satırlar da hedef olur.
             # Öz-test bu hedeflerle yapılır (hatanın görüldüğü satır bir sınıf başlığı olabilir;
             # düzeltilecek satırlar kalıbın bulduklarıdır). Başarısız olursa geri alınır.
@@ -409,12 +470,17 @@ class PythonCodemodGenerator(CodemodGenerator):
                                   pattern=pattern), ""
             unit.usages[:] = before
             feedback = FEEDBACK_TEMPLATE.format(error=error[:1500], code=code)
-        return None, f"LLM'in codemod'u {MAX_ATTEMPTS} denemede de çalışmadı: {error}"
+        saved = _save_failed(store, unit, code, error)
+        return None, (f"LLM'in codemod'u {MAX_ATTEMPTS} denemede de çalışmadı: {error}"
+                      + (f" (son kod: {saved})" if saved else ""))
 
     def _codemod_for(self, unit: Unit, project: Path, store: CodemodStore, llm: _LazyLLM,
                      refresh: bool) -> tuple[StoredCodemod | None, UnitResult]:
         result = UnitResult(unit.change, unit.method, "failed", usages=len(unit.usages))
-        stored = None if refresh else store.load(unit.change, unit.method)
+        stored = None if refresh else load_current(store, unit.change, unit.method)
+        if stored is not None and unit.template is not None and \
+                stored.origin == "template" and unit.template.code.strip() not in stored.code:
+            stored = None  # botun şablonu değişti (yeni sürüm); elle düzenlenmişse dokunulmaz
         result.cached = stored is not None
         if stored is None and unit.template is not None:
             stored = store.save(unit.change, "template", origin="template", can_fix=True,
@@ -600,7 +666,10 @@ class PythonCodemodGenerator(CodemodGenerator):
             self._ready = [item for item in self._ready if item[0] is not unit]
             result.status, result.attempt = "failed", attempt
             result.trigger = unit_problems[0].describe()
-            result.error = ("Doğrulamada testleri bozdu; bu düzeltmeden çıkarıldı"
+            broke = [p for p in unit_problems if p.regression]
+            what = ("yeni tip hatası getirdi" if all(p.kind == "type" for p in broke)
+                    else "testleri bozdu")
+            result.error = (f"Doğrulamada {what}; bu düzeltmeden çıkarıldı"
                             if result.origin == "template" else
                             "Elle düzenlenmiş codemod doğrulamada başarısız; çıkarıldı")
             round_.actions.append(f"çıkarıldı: {unit.change.symbol} ({result.origin}) - "
@@ -634,7 +703,7 @@ class PythonCodemodGenerator(CodemodGenerator):
                 round_.unresolved.append(f"{items[0][0].describe()} (hedef satır yok)")
                 continue
             unit, result = created
-            stored = None if self._refresh else store.load(unit.change, "llm")
+            stored = None if self._refresh else load_current(store, unit.change, "llm")
             result.cached = stored is not None
             err = ""
             if stored is None:

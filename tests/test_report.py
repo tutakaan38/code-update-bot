@@ -140,7 +140,7 @@ def test_davranis_farki_yuksek():
     ayni = {"function": "pkg.m.Info", "status": "same", "reason": ""}
     rapor = assess(sonuc(differential={"functions": [fark, ayni], "notes": []}))
     assert rapor.level == HIGH and rapor.behavior_diffs == ["pkg.m.Reference"]
-    assert rapor.items[0].detail == "30 girdinin 29 girdide artık hata veriyor"
+    assert rapor.items[0].detail == "30 girdiden 29 tanesinde artık hata veriyor"
     assert any(a.startswith("Davranış farkını incele: pkg.m.Reference") for a in rapor.actions)
 
 

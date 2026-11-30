@@ -28,6 +28,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
+from ...core import newlines
 from ...core.cache import cache_root
 from ...interfaces import Verifier
 from ...models import TestRun, VerificationResult
@@ -117,7 +118,7 @@ def apply_changes(copy: Path, changes: dict[str, str]) -> None:
         target = (copy / relative).resolve()
         if copy.resolve() not in target.parents:
             raise ValueError(f"Proje dışına yazma girişimi: {relative}")
-        target.write_text(content, encoding="utf-8")
+        newlines.write(target, content)  # kopyadaki (orijinal) dosyanın satır sonu korunur
 
 
 # --------------------------------------------------------------------------------------

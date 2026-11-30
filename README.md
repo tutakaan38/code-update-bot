@@ -10,6 +10,37 @@ uv sync
 
 ## Kullanım
 
+### Tek komutla (uçtan uca)
+
+```bash
+uv run code-update-bot fix ./proje --package pydantic                  # en son sürüme
+uv run code-update-bot fix ./proje --package pydantic --to 2.5.3 --python ./proje/.venv/bin/python
+uv run code-update-bot fix ./proje --package pydantic --to 2.5.3 --apply   # dosyalara yaz
+```
+
+`fix` bütün adımları sırayla çalıştırır:
+
+1. **Sürümler:** şu anki sürüm projenin ortamından (`--from` ile verilebilir), hedef sürüm
+   PyPI'daki en son kararlı sürüm (`--to`).
+2. **API farkı** (+ `--notes` ile sürüm notları) ve **etki analizi**; etkilenen satırların test
+   kapsamı ölçülür (`--no-coverage` ile atlanır).
+3. **Codemod**, **doğrulama döngüsü** (izole kopya, yeni sürümlü ayrı ortam, pytest + pyright,
+   en fazla 3 deneme) ve **diferansiyel test**.
+4. **Davranış testleri:** diferansiyel testin girdileri ve eski sürümün sonuçlarıyla bir pytest
+   dosyası (`tests/test_code_update_bot_<paket>.py`). Yeni sürümde sonucu değişen girdiler
+   `xfail` ile işaretlenir.
+5. **Çıktı klasörü** (`./duzeltme-<proje>-<paket>-<sürüm>/`, `--output-dir` ile değişir):
+   `rapor.md` (risk raporu), `duzeltme.patch` (`git apply` ile uygulanır; üretilen test dosyası
+   dahil), `sonuc.json` (her şey), üretilen test dosyasının kopyası.
+
+Proje dosyaları sadece `--apply` ile değişir. `--apply` için proje git deposu olmalı ve değişecek
+dosyalarda kaydedilmemiş değişiklik olmamalı (geri almak `git checkout` kadar kolay kalsın);
+düzeltme daha önce geçen bir testi bozuyorsa yazılmaz. `--force` bu denetimleri atlar.
+Doğrulanamayan sonuçta çıkış kodu 1'dir. **Proje kodu çalışır** (testler, diferansiyel test):
+sadece güvendiğiniz projelerde.
+
+### Adım adım
+
 ```bash
 uv run code-update-bot detect ./proje --ecosystem python
 uv run code-update-bot diff pydantic 1.10.13 2.5.3            # okunabilir özet
@@ -53,10 +84,15 @@ uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --test-ar
 
 1. **Önbellek**: aynı yükseltme için daha önce üretilmiş codemod (`~/.cache/code-update-bot/codemods/`).
    Bu `.py` dosyaları incelenip elle düzenlenebilir; düzenlenen sürüm korunur ve kullanılır.
-2. **Hazır şablon**: aynı sınıfta ad değişikliği (`.dict()` → `.model_dump()`) ve aynı adın başka
-   modüle taşınması (`from a import X` → `from b import X`). LLM çağrılmaz.
-3. **LLM**: geri kalanlar için örnek kullanımlarla LLM'den codemod istenir. LLM "otomatik
-   düzeltilemez" de diyebilir; bu cevap da saklanır. Kod çalıştırılmadan önce denetlenir (izinli
+2. **Hazır şablon**: aynı sınıfta ad değişikliği (`.dict()` → `.model_dump()`), aynı adın başka
+   modüle taşınması (`from a import X` → `from b import X`) ve geçiş rehberinden bilinen kalıplar
+   (pydantic `class Config:` → `model_config = ConfigDict(...)`). LLM çağrılmaz.
+3. **LLM**: geri kalanlar için örnek kullanımlarla LLM'den codemod istenir (varsayılan model
+   `claude-sonnet-5-5`; sürüm notu analizinde `claude-haiku-5-5`). API farkı yerine geçen şeyi
+   bulamadıysa LLM onu geçiş rehberinden ve koddan kendisi bulur (`DictStrAny` →
+   `Dict[str, Any]`, `Field(const=True)` → `Literal[...]`). Her düzeltme testlerle doğrulandığı
+   için LLM'den denemesi istenir; "otomatik düzeltilemez" cevabı bir kez gerekçesiyle sorgulanır,
+   ikinci kez gelirse kabul edilip saklanır (istem değişince eski redler yeniden sorulur). Kod çalıştırılmadan önce denetlenir (izinli
    import'lar, `eval`/`open`/`getattr`/dunder yasak), örnek dosyalarda denenir ve hata verirse
    hata mesajıyla bir kez daha istenir.
 

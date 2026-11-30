@@ -142,6 +142,16 @@ def _usage_risk(status: str, kind: str, covered) -> tuple[RiskLevel, str]:
 # --------------------------------------------------------------------------------------
 
 
+def describe_differences(inputs: int, kinds: dict[str, int], reason: str = "") -> str:
+    """'30 girdiden 5 tanesinde sonuç değişti, 3 tanesinde artık hata veriyor'.
+    Fark türü yoksa (ör. yeni sürümde yüklenemiyor) sebep."""
+    if not kinds:
+        return reason
+    parts = [f"{count} tanesinde {DIFF_TEXT.get(kind, kind)}"
+             for kind, count in sorted(kinds.items(), key=lambda kv: -kv[1])]
+    return f"{inputs} girdiden " + ", ".join(parts)
+
+
 def assess(data: dict) -> RiskReport:
     """`codemod --json` sonucundan risk değerlendirmesi."""
     report = RiskReport(data.get("package", ""), data.get("old_version", ""),
@@ -174,12 +184,10 @@ def assess(data: dict) -> RiskReport:
     for function in differential.get("functions", []):
         if function.get("status") != "different":
             continue
-        kinds = function.get("kinds") or {}
-        what = ", ".join(f"{n} girdide {DIFF_TEXT.get(k, k)}" for k, n in
-                         sorted(kinds.items(), key=lambda kv: -kv[1])) or function.get("reason", "")
         report.items.append(RiskItem(
             RiskLevel.HIGH, function.get("function", ""), "behavior",
-            f"{function.get('inputs', 0)} girdinin {what}",
+            describe_differences(function.get("inputs", 0), function.get("kinds") or {},
+                                 function.get("reason", "")),
             [f"{function.get('file')}:{function.get('line')}"]))
         report.behavior_diffs.append(function.get("function", ""))
 
@@ -314,6 +322,13 @@ def _actions(report: RiskReport, rows: list[dict], data: dict) -> list[str]:
         places = [f"{r['usage']['file']}:{r['usage']['line']}" for r in uncovered]
         actions.append(f"Testi olmayan {len(places)} düzeltilmiş satırı gözden geçir: "
                        f"{', '.join(places[:5])}{_more(places, 5)}")
+    generated = data.get("generated_tests") or {}
+    if generated.get("file"):
+        where = "eklendi" if generated.get("applied") else "eklenmeli"
+        actions.append(f"Üretilen davranış testleri projeye {where}: {generated['file']} "
+                       f"({generated.get('same', 0)} korunan davranış"
+                       + (f", {generated['changed']} değişen davranış (xfail)"
+                          if generated.get("changed") else "") + ")")
     if report.verified is None and rows:
         actions.append("Düzeltmeyi doğrula: `codemod ... --verify`")
     if not data.get("differential") and rows:
@@ -398,6 +413,20 @@ def to_markdown(report: RiskReport, data: dict | None = None) -> str:
     # Davranış farkları
     if differential:
         lines += _differential_section(differential)
+
+    generated = data.get("generated_tests") or {}
+    if generated.get("file"):
+        lines += ["## Üretilen davranış testleri", "",
+                  f"Dosya: {_code(generated['file'])}"
+                  + (" (projeye eklendi)" if generated.get("applied") else
+                     " (projeye eklenmedi; `--apply` ile ya da yamayla eklenir)"), "",
+                  (f"- {generated.get('same', 0)} test: aynı girdide eski sürümle aynı "
+                   "sonucu veren davranışı kilitler.")]
+        if generated.get("changed"):
+            lines.append(f"- {generated['changed']} test `xfail`: yeni sürümde sonucu değişen "
+                         "girdiler. Değişiklik bilinçliyse beklenen değeri güncelleyin.")
+        lines += [("- Beklenen değerler eski sürümün orijinal kodla verdiği sonuçlardır "
+                   "(diferansiyel testin girdileriyle)."), ""]
 
     # Kapsam
     lines += _coverage_section(rows)
@@ -525,12 +554,11 @@ def _differential_section(d: dict) -> list[str]:
     functions = d.get("functions", [])
     different = [f for f in functions if f.get("status") == "different"]
     for function in different:
-        kinds = function.get("kinds") or {}
-        what = ", ".join(f"{n} girdide {DIFF_TEXT.get(k, k)}" for k, n in
-                         sorted(kinds.items(), key=lambda kv: -kv[1])) or function.get("reason")
+        what = describe_differences(function.get("inputs", 0), function.get("kinds") or {},
+                                    function.get("reason", ""))
         lines += [f"### 🔴 {_code(function.get('function'))}", "",
                   (f"{_code(function.get('file', '') + ':' + str(function.get('line', '')))}: "
-                  f"{function.get('inputs', 0)} girdinin {what}."), ""]
+                  f"{what}."), ""]
         examples = function.get("examples") or []
         if examples:
             lines += ["| Girdi | Eski sürüm | Yeni sürüm |", "|---|---|---|"]
