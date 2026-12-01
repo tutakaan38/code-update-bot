@@ -32,7 +32,7 @@ from .core import newlines
 from .core.cache import ENV_VAR, cache_root
 from .core.changelog import analyze_documents, chunk_text, merge
 from .core.llm import client_from_settings
-from .core.notes import DEFAULT_MAX_CHARS, collect_notes, pypi_repository_url
+from .core.notes import DEFAULT_MAX_CHARS, collect_notes
 from .core.risk_report import describe_differences
 from .core.risk_report import load as load_result
 from .core.risk_report import render as render_report
@@ -47,6 +47,7 @@ from .ecosystems.python.testgen import (
     new_file_diff,
     render_tests,
 )
+from .interfaces import NoTypeInformation
 from .models import (
     Change,
     ChangeKind,
@@ -238,9 +239,16 @@ def main(argv: list[str] | None = None) -> int:
             _print_outdated(eco.detector.find_outdated(args.project))
         elif args.command == "diff":
             if args.notes_preview:
-                _preview_notes(args)
+                _preview_notes(eco, args)
                 return 0
-            changes = eco.differ.diff(args.package, args.old, args.new)
+            try:
+                changes = eco.differ.diff(args.package, args.old, args.new)
+            except NoTypeInformation as e:
+                # Tip tanımı olmayan paket: API farkı çıkarılamaz, sürüm notlarına düşülür
+                _log(f"{e}\nAPI farkı yerine sürüm notları (changelog + LLM) kullanılıyor.")
+                changes, args.notes = [], True
+            for line in getattr(eco.differ, "messages", []):
+                _log(line)
             if args.notes or args.notes_file:
                 changes = _with_notes(eco, args, changes)
             text = json.dumps([c.to_dict() for c in changes], ensure_ascii=False, indent=2)
@@ -981,16 +989,16 @@ def _log(message: str) -> None:
     print(message, file=sys.stderr)
 
 
-def _documents(args):
+def _documents(eco, args):
     return collect_notes(
         args.package, args.old, args.new, cache_root(),
         user_sources=args.notes_file, automatic=args.notes or args.notes_preview,
-        max_chars=args.max_notes_chars, repository_url=pypi_repository_url,
+        max_chars=args.max_notes_chars, repository_url=eco.differ.repository_url,
     )
 
 
-def _preview_notes(args) -> None:
-    documents = _documents(args)
+def _preview_notes(eco, args) -> None:
+    documents = _documents(eco, args)
     if not documents:
         print("Sürüm notu veya geçiş rehberi bulunamadı. --notes-file ile belge verebilirsiniz.")
         return
@@ -1006,7 +1014,7 @@ def _preview_notes(args) -> None:
 def _with_notes(eco, args, changes: list[Change]) -> list[Change]:
     """Sürüm notlarını LLM ile sınıflandırır ve API diff sonucuyla birleştirir."""
     llm = client_from_settings(args.llm, args.model)  # yapılandırma eksikse hemen dur
-    documents = _documents(args)
+    documents = _documents(eco, args)
     if not documents:
         _log("Sürüm notu veya geçiş rehberi bulunamadı; sadece API diff kullanılıyor.")
         return changes
@@ -1016,9 +1024,11 @@ def _with_notes(eco, args, changes: list[Change]) -> list[Change]:
     def progress(index: int, total: int, title: str) -> None:
         _log(f"  [{index}/{total}] {title}")
 
+    import_name = eco.differ.import_name(args.package, args.old)
     note_changes, rejected = analyze_documents(
         args.package, args.old, args.new, documents, llm, cache_root(),
-        import_name=eco.differ.import_name(args.package, args.old), progress=progress,
+        import_name=import_name, language=eco.differ.path_language,
+        example=eco.differ.path_example(import_name), progress=progress,
     )
     merged, stats = merge(changes, note_changes,
                           eco.differ.resolver(args.package, args.old, args.new))

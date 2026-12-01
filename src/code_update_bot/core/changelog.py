@@ -59,8 +59,8 @@ List every change in the text above that can break or alter existing code writte
     signature  = parameters, return type or required arguments changed
     behavior   = same API, different runtime behavior (defaults, validation, coercion, ...)
     deprecated = still works but deprecated (new_symbol tells the replacement, if stated)
-- symbol: the affected API as a dotted Python path, as fully qualified as the text allows \
-(e.g. "{package_import}.BaseModel.dict"). If the text does not name a concrete API, use the \
+- symbol: the affected API as a dotted {language} path, as fully qualified as the text allows \
+(e.g. "{example}"). If the text does not name a concrete API, use the \
 closest class or function that is affected. Skip the change if no API can be named at all.
 - new_symbol: the replacement API if the text names one, otherwise null.
 - description: ONE short sentence in Turkish explaining the change.
@@ -171,6 +171,7 @@ def ask(llm: LLMClient, prompt: str, cache: Path) -> list[dict]:
 
 def analyze_documents(package: str, old: str, new: str, documents: list[NoteDocument],
                       llm: LLMClient, cache: Path, *, import_name: str | None = None,
+                      language: str = "Python", example: str | None = None,
                       progress=None) -> tuple[list[Change], int]:
     """Belgeleri LLM ile sınıflandırır. (doğrulanmış kayıtlar, atılan kayıt sayısı) döner."""
     changes: list[Change] = []
@@ -180,7 +181,8 @@ def analyze_documents(package: str, old: str, new: str, documents: list[NoteDocu
         if progress:
             progress(index, len(tasks), document.title)
         prompt = PROMPT_TEMPLATE.format(
-            package=package, package_import=import_name or package, old=old, new=new,
+            package=package, old=old, new=new, language=language,
+            example=example or f"{import_name or package}.BaseModel.dict",
             title=document.title, text=chunk,
         )
         for item in ask(llm, prompt, cache):

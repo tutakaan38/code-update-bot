@@ -44,7 +44,15 @@ class DependencyDetector(ABC):
         raise NotImplementedError("Bu ekosistemde kurulu sürümü okuma henüz yok")
 
 
+class NoTypeInformation(RuntimeError):
+    """Paketin karşılaştırılabilir API bilgisi yok (ör. tip tanımı olmayan bir npm paketi).
+    CLI bu durumda sürüm notlarına (changelog + LLM) düşer."""
+
+
 class ApiDiffer(ABC):
+    # Sürüm notu isteminde sembollerin nasıl yazılacağı (core/changelog.py)
+    path_language = "Python"
+
     @abstractmethod
     def diff(self, package: str, old: str, new: str) -> list[Change]:
         """İki sürüm arasındaki API değişikliklerini döner."""
@@ -59,6 +67,14 @@ class ApiDiffer(ABC):
     def import_name(self, package: str, version: str) -> str:
         """Paketin kodda kullanılan adı (SQLAlchemy -> sqlalchemy)."""
         return package
+
+    def path_example(self, import_name: str) -> str:
+        """Sürüm notu isteminde örnek sembol yolu."""
+        return f"{import_name}.BaseModel.dict"
+
+    def repository_url(self, package: str) -> str | None:
+        """Paketin kaynak deposu (sürüm notlarını bulmak için); bilinmiyorsa None."""
+        return None
 
 
 class ImpactAnalyzer(ABC):

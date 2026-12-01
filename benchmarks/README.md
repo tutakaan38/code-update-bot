@@ -104,6 +104,16 @@ Node listeleri henüz botun bulduklarıyla karşılaştırılıp incelenmedi (`r
 Node etki analizinin yazıldığı Çarşamba günü yapılacak. `measure.py` Node projelerini şimdilik
 atlıyor.
 
+### Node API farkı (Hafta 3 Salı)
+
+`code-update-bot diff <paket> <eski> <yeni> --ecosystem node` sonuçları (1 Aralık 2026):
+
+| Geçiş | Tip kaynağı | Sonuç | Doğru cevapla ilişkisi |
+|---|---|---|---|
+| express 4.22.3 → 5.2.1 / 5.3.0 | `@types/express` 4.17.25 → 5.0.6 | 7 değişiklik: 3 silinen (`req.param`, `res.sendfile`, `express.query`), 4 imza (`app.param(fn)` biçimi, `res.redirect(url, status)`, `app.router`) | Benchmark projelerindeki kırılmalar (`'*'` yol kalıbı, `req.body`) **davranış** değişikliği; tiplerde görünmez. Bunlar için `--notes` (History.md + LLM) gerekir. |
+| openai 3.3.0 → 4.56.0 | paketin kendi tipleri | 70 değişiklik: 67 silinen, 3 taşınan | opencommit kalıp listesindeki 14 sınıf/tip adının 14'ü de bulunuyor (`OpenAIApi`, `Configuration`, `CreateChatCompletionRequest`, ...). |
+| openai 3.3.0 → 4.0.0 | paketin kendi tipleri | 70 değişiklik: 65 silinen, 5 taşınan | llamaindex-ts'in kullandığı `OpenAIApi`, `Configuration`, `CreateChatCompletionRequest` silinenler arasında. |
+
 `reviewed` listesi, doğru cevapta olmayan bot satırlarının elle verilmiş etiketleri:
 **U** = doğru API ama bu satır etkilenmiyor (ör. imza "sadece isimle" oldu, çağrı zaten isimle),
 **N** = yanlış eşleşme (ör. `app.config.get()` bir sözlük çağrısı).

@@ -47,6 +47,8 @@ uv run code-update-bot detect ./proje --ecosystem node   # açıkça seçmek iç
 uv run code-update-bot diff pydantic 1.10.13 2.5.3            # okunabilir özet
 uv run code-update-bot diff pydantic 1.10.13 2.5.3 --json     # tamamı JSON olarak
 uv run code-update-bot diff SQLAlchemy 1.4.52 2.0.25 --output fark.json
+uv run code-update-bot diff openai 3.3.0 4.0.0 --ecosystem node      # Node: .d.ts karşılaştırması
+uv run code-update-bot diff express 4.22.3 5.2.1 --ecosystem node --notes   # tipler + sürüm notları
 
 # Sürüm notları ve geçiş rehberiyle birlikte (LLM)
 uv run code-update-bot diff pydantic 1.10.13 2.5.3 --notes-preview   # LLM'siz: hangi belgeler gidecek?
@@ -74,8 +76,15 @@ Node'da `package.json` dosyasını ve npm registry'yi okur. Node'da kurulu sür�
 `node_modules`, `package-lock.json`, `pnpm-lock.yaml` ve `yarn.lock`'tan alınır (monorepo'da kilit
 dosyası üst klasörlerde de aranır). npm aralıkları (`^4.18.2`, `~4.18.2`, `4.x`, `>=4 <6`,
 `^4 || ^5`) npm'in kurallarıyla değerlendirilir. Git, dosya ve çalışma alanı bağımlılıkları
-(`github:...`, `file:...`, `workspace:*`) atlanır. Node'da şimdilik sadece `detect` var; diğer
-adımlar Hafta 3 boyunca ekleniyor.
+(`github:...`, `file:...`, `workspace:*`) atlanır.
+
+Node'da `diff` paketin iki sürümünü önbellekteki ayrı klasörlere `npm install --ignore-scripts` ile
+kurar (paketin betikleri çalışmaz) ve tip tanımlarını (`.d.ts`) TypeScript Compiler API ile okur
+(`ecosystems/node/js/analyze.ts`). Paket kendi tiplerini taşımıyorsa (express gibi) aynı
+major.minor'a denk gelen `@types/<paket>` kullanılır; o da yoksa sürüm notlarına (changelog + LLM)
+düşülür. `diff` bir proje klasörü almadığı için Node paketlerinde `--ecosystem node` yazılmalı.
+Node.js ve npm gerekir; analizci ilk çalıştırmada önbellekte bir kez derlenir. Node'da `analyze`,
+`codemod` ve `fix` Hafta 3 boyunca ekleniyor.
 
 `analyze` üç aşamada çalışır:
 
@@ -187,7 +196,7 @@ src/code_update_bot/
 ├── core/            ← iki dilin ortak kısımları: changelog, risk raporu, PR
 └── ecosystems/
     ├── python/      ← griffe, LibCST, pyright, pytest
-    └── node/        ← Python sarmalayıcılar + js/ (ts-morph analizcisi)
+    └── node/        ← npm registry, kilit dosyaları + js/ (TypeScript Compiler API analizcisi)
 tests/
 benchmarks/          ← botun test edileceği gerçek projeler
 ```

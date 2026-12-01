@@ -42,6 +42,7 @@ import griffe
 from packaging.utils import canonicalize_name
 
 from ...core.cache import cache_root
+from ...core.notes import pypi_repository_url
 from ...interfaces import ApiDiffer
 from ...models import Change, ChangeKind
 
@@ -696,6 +697,9 @@ class PythonApiDiffer(ApiDiffer):
         root = self._cache or cache_root()
         names = import_names(package_dir(root, package, version, self._downloader), package)
         return names[0] if names else canonicalize_name(package).replace("-", "_")
+
+    def repository_url(self, package: str) -> str | None:
+        return pypi_repository_url(package)
 
     def resolver(self, package: str, old: str, new: str) -> PythonSymbolResolver:
         return PythonSymbolResolver(self._load(package, old), self._load(package, new))

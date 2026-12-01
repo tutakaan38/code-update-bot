@@ -100,6 +100,24 @@ def test_ayni_metin_ikinci_kez_ucretlendirilmez(tmp_path):
     assert llm.calls == 1 and first == second
 
 
+class PromptLLM(FakeLLM):
+    def extract(self, system, prompt, schema):
+        self.prompt = prompt
+        return {"changes": []}
+
+
+def test_istem_ekosisteme_gore_sembol_yazimi(tmp_path):
+    docs = [NoteDocument("m", "migration", MIGRATION)]
+    python, node = PromptLLM([]), PromptLLM([])
+    analyze_documents("pydantic", "1", "2", docs, python, tmp_path, import_name="pydantic")
+    analyze_documents("express", "4", "5", docs, node, tmp_path / "n",
+                      language="JavaScript/TypeScript", example="express.Router.use")
+    # Python istemi önceki günlerdekiyle birebir aynı: önbellekteki cevaplar geçerli kalır
+    assert ('as a dotted Python path, as fully qualified as the text allows '
+            '(e.g. "pydantic.BaseModel.dict")') in python.prompt
+    assert ('as a dotted JavaScript/TypeScript path, as fully qualified as the text allows '
+            '(e.g. "express.Router.use")') in node.prompt
+
 # --- Birleştirme ------------------------------------------------------------------
 
 
