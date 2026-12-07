@@ -60,6 +60,7 @@ uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --python ./proje/.venv/bin/python
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --changes pydantic-sonuc.json  # --notes çıktısıyla
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --coverage --output etki.json
+uv run code-update-bot analyze ./node-proje openai 3.3.0 4.0.0     # Node: ekosistem package.json'dan
 
 # Codemod: kesin kullanımları düzelten diff (proje dosyaları değiştirilmez)
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --diff
@@ -83,8 +84,17 @@ kurar (paketin betikleri çalışmaz) ve tip tanımlarını (`.d.ts`) TypeScript
 (`ecosystems/node/js/analyze.ts`). Paket kendi tiplerini taşımıyorsa (express gibi) aynı
 major.minor'a denk gelen `@types/<paket>` kullanılır; o da yoksa sürüm notlarına (changelog + LLM)
 düşülür. `diff` bir proje klasörü almadığı için Node paketlerinde `--ecosystem node` yazılmalı.
-Node.js ve npm gerekir; analizci ilk çalıştırmada önbellekte bir kez derlenir. Node'da `analyze`,
-`codemod` ve `fix` Hafta 3 boyunca ekleniyor.
+Node.js ve npm gerekir; analizci ilk çalıştırmada önbellekte bir kez derlenir.
+
+Node'da `analyze` projenin bütün `.ts/.tsx/.js/.jsx/.mjs/.cjs` dosyalarını (node_modules, dist,
+build hariç) projenin kendi `node_modules`'u ve `tsconfig.json`'u ile bir TypeScript programına
+yükler ve her tanımlayıcıyı tip denetleyicisiyle bildirimine kadar çözer: `import`/`require`,
+`new`, çağrılar, tip başvuruları, `extends`, metot ezme, değişkene atanmış nesnelerin üyeleri ve
+parametre tipine göre nesne özellikleri. Silinen bir sınıfın üyelerine erişim ve o sınıftan
+türeyen proje sınıfları da bulunur. Paket projede kurulu değilse import edilen adlarla eşleştirilir
+(üye erişimleri "olası"). Tiplerde görünmeyen bilinen davranış değişiklikleri
+(`ecosystems/node/known.py`, ör. express 5'in yol kalıbı sözdizimi) ayrıca aranır.
+Node'da `codemod` ve `fix` Hafta 3 boyunca ekleniyor.
 
 `analyze` üç aşamada çalışır:
 

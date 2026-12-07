@@ -83,9 +83,15 @@ class Result:
 def analyze(project: dict, changes_dir: Path | None, pyright: bool) -> list[dict]:
     """Botu gerçek kullanımdaki gibi komut satırından çalıştırır."""
     name = project["name"]
-    cmd = ["code-update-bot", "analyze", str(REPOS / name), project["library"],
-           project["from_version"], project["to_version"], "--json",
-           "--python", str(VENVS / name / BIN / "python")]
+    folder = REPOS / name / project.get("subdir", "")
+    cmd = ["code-update-bot", "analyze", str(folder), project["library"],
+           project["from_version"], project["to_version"], "--json"]
+    if project["ecosystem"] == "node":
+        # Node: tipler projenin kendi node_modules'undan okunur (önce run.py ile eski sürüm
+        # kurulmuş olmalı; --upgrade'den sonra yeniden 'run.py --only <proje>' çalıştırın)
+        cmd += ["--ecosystem", "node"]
+    else:
+        cmd += ["--python", str(VENVS / name / BIN / "python")]
     if changes_dir is not None:
         cmd += ["--changes", str(changes_dir / f"{name}.json")]
     if not pyright:
@@ -214,8 +220,6 @@ def main() -> int:
         truth_file = GROUND_TRUTH / f"{name}.json"
         if (args.only and name != args.only) or not truth_file.exists():
             continue
-        if project["ecosystem"] != "python":
-            continue  # Node etki analizi Hafta 3 Çarşamba'da
         if not (REPOS / name).exists():
             print(f"{name}: proje indirilmemiş; önce: uv run python benchmarks/run.py --only {name}")
             continue

@@ -40,8 +40,9 @@ from ...core.notes import GITHUB_REPO, github_url_from_links
 from ...interfaces import ApiDiffer, NoTypeInformation
 from ...models import Change, ChangeKind
 from .detector import RegistryInfo, fetch_registry
+from .known import known_changes
 
-CACHE_SCHEMA = 1
+CACHE_SCHEMA = 2  # 2: bilinen davranış değişiklikleri (known.py) eklendi
 ANALYZER_SOURCE = Path(__file__).parent / "js"
 ANALYZER_FILES = ("analyze.ts", "package.json", "package-lock.json", "tsconfig.json")
 SECRET_RE = re.compile(r"API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY", re.IGNORECASE)
@@ -480,6 +481,17 @@ class NodeSymbolResolver:
         found = self._resolve(symbol, self._new) if symbol else None
         return found[0] if found else None
 
+    def old_entry(self, symbol: str) -> tuple[str, dict] | None:
+        """Etki analizi için: eski API'deki yol ve kaydı (kimlik, tür)."""
+        found = self._resolve(symbol, self._old)
+        return (found[0], self._old[found[0]]) if found else None
+
+    def member_names(self, path: str) -> list[str]:
+        """Bir sınıfın / arayüzün / ad alanının eski API'deki doğrudan üye adları."""
+        prefix = path + "."
+        return sorted({p[len(prefix):] for p in self._old
+                       if p.startswith(prefix) and "." not in p[len(prefix):]})
+
     def _resolve(self, symbol: str, symbols: dict[str, dict]) -> tuple[str, str] | None:
         symbol = symbol.strip().strip("`").lstrip("@~").removesuffix("()").replace("#", ".")
         if not symbol:
@@ -584,6 +596,7 @@ class NodeApiDiffer(ApiDiffer):
         old_surface = self.surface(package, old)
         new_surface = self.surface(package, new)
         changes = compare_surfaces(old_surface, new_surface, package, old, new)
+        changes += known_changes(package, old, new)
         counts = f"{len(old_surface['symbols'])} / {len(new_surface['symbols'])} sembol"
         self.messages = [(f"Tip tanımları: {old_surface.get('types', package)} -> "
                           f"{new_surface.get('types', package)} ({counts})")]

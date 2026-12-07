@@ -127,11 +127,27 @@
     },
     {
       "file": "src/engine/openAi.ts",
+      "line": 68,
+      "api": "Configuration",
+      "kind": "removed",
+      "note": "new OpenAiApiConfiguration(  (Configuration'ın takma adı: kalıp bunu göremiyor)",
+      "source": "inceleme"
+    },
+    {
+      "file": "src/engine/openAi.ts",
       "line": 71,
       "api": "OpenAIApi",
       "kind": "removed",
       "note": "private openAI!: OpenAIApi;",
       "source": "pattern"
+    },
+    {
+      "file": "src/engine/openAi.ts",
+      "line": 75,
+      "api": "Configuration",
+      "kind": "removed",
+      "note": "this.openAiApiConfiguration.basePath = basePath;  (silinen sınıfın üyesi)",
+      "source": "inceleme"
     },
     {
       "file": "src/engine/openAi.ts",
@@ -324,6 +340,22 @@
       "kind": "removed",
       "note": "): Promise<ChatCompletionRequestMessage[]> => {",
       "source": "pattern"
+    },
+    {
+      "file": "test/unit/gemini.test.ts",
+      "line": 2,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "import { ChatCompletionRequestMessage } from 'openai';  (test dosyası: kalıp testleri kapsamıyordu)",
+      "source": "inceleme"
+    },
+    {
+      "file": "test/unit/gemini.test.ts",
+      "line": 93,
+      "api": "ChatCompletionRequestMessage",
+      "kind": "removed",
+      "note": "const messages: ChatCompletionRequestMessage[] = [",
+      "source": "inceleme"
     }
   ],
   "reviewed": []

@@ -1,7 +1,7 @@
 """Node.js/TypeScript ekosistemi.
 
-ts-morph ve TypeScript Compiler API JavaScript kütüphaneleri olduğu için
-asıl analiz js/ klasöründeki küçük Node programında yapılır. Buradaki Python
+TypeScript Compiler API bir JavaScript kütüphanesi olduğu için asıl analiz
+js/ klasöründeki küçük Node programında (analyze.ts) yapılır. Buradaki Python
 sınıfları o programı alt süreç olarak çalıştırıp JSON çıktısını modele çevirir.
 """
 

@@ -324,6 +324,8 @@ def _find_usages(eco, args, project: Path, changes: list[Change] | None = None) 
     if python is not None and eco.name == "python":
         _warn_version(python, args.package, args.old)
     usages = eco.analyzer.find_usages(project, changes, resolver=resolver)
+    for line in getattr(eco.analyzer, "messages", []):
+        _log(line)
     if not args.no_pyright:
         usages = eco.analyzer.verify_types(project, usages, python)
     return usages
@@ -1074,7 +1076,7 @@ def _print_outdated(deps: list[OutdatedDependency]) -> None:
     print(f"\nToplam {len(deps)} güncel olmayan bağımlılık, {majors} tanesi major.")
 
 
-SOURCE_MARK = {"changelog": "[sürüm notu] ", "api_diff+changelog": "[+not] "}
+SOURCE_MARK = {"changelog": "[sürüm notu] ", "api_diff+changelog": "[+not] ", "known": "[bilinen] "}
 
 KIND_TEXT = {
     ChangeKind.REMOVED: "Silinen",
@@ -1162,7 +1164,8 @@ def _print_usages(args, usages: list[Usage], context) -> None:
               f"{covered.count(False)} kullanım HİÇ çalışmıyor (düzeltilirse testler hatayı "
               f"yakalayamaz), {covered.count(None)} bilinmiyor.")
     if len(usages) - certain:
-        print("OLASI: alıcının tipi kesinleşmedi; isim eşleşmesi. --python ile projenin "
+        print(getattr(context, "uncertain_hint", None) or
+              "OLASI: alıcının tipi kesinleşmedi; isim eşleşmesi. --python ile projenin "
               "ortamını vererek pyright'ın daha çok tipi çözmesini sağlayabilirsiniz.")
     if getattr(context, "parse_errors", None):
         print(f"Ayrıştırılamayan dosyalar (atlandı): {', '.join(context.parse_errors[:5])}")

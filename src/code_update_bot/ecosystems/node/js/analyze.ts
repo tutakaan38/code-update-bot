@@ -8,7 +8,11 @@
 //       TypeScript Compiler API ile çıkarır. İki sürümün karşılaştırması Python tarafında
 //       (ecosystems/node/api_diff.py) yapılır.
 //
-//   node dist/analyze.js impact ...   (Hafta 3 Çarşamba)
+//   node dist/analyze.js impact --project <klasör> --package openai --targets hedefler.json
+//       Projenin kendi node_modules'u ile bir TypeScript programı kurar (JS dosyaları dahil),
+//       her tanımlayıcıyı tip denetleyicisiyle bildirimine kadar çözer ve bildirim kimliği
+//       değişen bir API'ninkiyle aynıysa kullanım olarak yazar. Tip çözülemezse (paket kurulu
+//       değil, alıcı 'any') paketi içe aktaran dosyalarda isimle eşleştirir ("olası").
 //
 // Çıkış kodları: 0 başarılı, 2 bilinmeyen komut / hatalı argüman, 3 paketin tip tanımı yok.
 
@@ -111,10 +115,7 @@ class Walker {
   }
 
   private id(symbol: ts.Symbol): string {
-    const decl = symbol.declarations?.[0];
-    const file = decl ? path.relative(this.root, decl.getSourceFile().fileName) : "?";
-    const qualified = this.checker.getFullyQualifiedName(symbol).replace(/^".*?"\./, "");
-    return `${file}#${qualified.replace(/['"]/g, "")}`;
+    return symbolIds(symbol)[0] ?? `?#${symbol.name}`;
   }
 
   private signature(sig: ts.Signature): Signature {
@@ -277,6 +278,55 @@ class Walker {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Sembol kimliği: aynı bildirim iki ayrı programda (önbellekteki paket ve projenin kendi
+// node_modules'u) aynı kimliği almalı. Kimlik = node_modules'tan sonraki dosya yolu +
+// bildirimin iç içe adları: "openai/dist/api.d.ts#OpenAIApi.createChatCompletion".
+// ---------------------------------------------------------------------------
+
+/** ".../node_modules/.pnpm/openai@3.3.0/node_modules/openai/dist/api.d.ts" -> "openai/dist/api.d.ts" */
+export function moduleRelative(file: string): string {
+  const normalized = file.split(path.sep).join("/");
+  const marker = "/node_modules/";
+  const index = normalized.lastIndexOf(marker);
+  return index >= 0 ? normalized.slice(index + marker.length) : path.basename(normalized);
+}
+
+function declarationName(node: ts.Node): string | undefined {
+  if (ts.isModuleDeclaration(node)) {
+    return ts.isIdentifier(node.name) ? node.name.text : undefined; // declare module "x" sayılmaz
+  }
+  if (ts.isVariableStatement(node) || ts.isSourceFile(node)) return undefined;
+  const name = (node as ts.NamedDeclaration).name;
+  if (!name) return undefined;
+  if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
+  if (ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
+  return undefined;
+}
+
+const NAMED_KINDS = new Set([
+  ts.SyntaxKind.ClassDeclaration, ts.SyntaxKind.InterfaceDeclaration, ts.SyntaxKind.ModuleDeclaration,
+  ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.MethodSignature, ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.PropertySignature, ts.SyntaxKind.PropertyDeclaration, ts.SyntaxKind.EnumDeclaration,
+  ts.SyntaxKind.EnumMember, ts.SyntaxKind.TypeAliasDeclaration, ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.GetAccessor, ts.SyntaxKind.SetAccessor, ts.SyntaxKind.ClassExpression,
+]);
+
+export function declarationId(decl: ts.Node): string {
+  const names: string[] = [];
+  for (let node: ts.Node | undefined = decl; node && !ts.isSourceFile(node); node = node.parent) {
+    if (!NAMED_KINDS.has(node.kind)) continue;
+    const name = declarationName(node);
+    if (name !== undefined) names.unshift(name);
+  }
+  return `${moduleRelative(decl.getSourceFile().fileName)}#${names.join(".")}`;
+}
+
+/** Bir sembolün bütün bildirimlerinin kimlikleri (birleşen bildirimler birden fazla). */
+export function symbolIds(symbol: ts.Symbol): string[] {
+  return [...new Set((symbol.declarations ?? []).map(declarationId))];
+}
+
 function deprecation(tags: readonly ts.JSDocTagInfo[]): string | undefined {
   const tag = tags.find((t) => t.name === "deprecated");
   return tag ? normalize(ts.displayPartsToString(tag.text ?? [])) : undefined;
@@ -337,6 +387,434 @@ function apiSurface(root: string, pkg: string): Surface | undefined {
   };
 }
 
+// ---------------------------------------------------------------------------
+// impact: değişen API'nin projede kullanıldığı yerler
+// ---------------------------------------------------------------------------
+
+interface Target {
+  key: number;
+  path: string; // "openai.OpenAIApi.createChatCompletion"
+  ids: string[]; // api-surface kimlikleri (boşsa sadece isimle aranır)
+  name: string; // son parça: "createChatCompletion"
+  members: boolean; // silinen/taşınan sınıf, arayüz, ad alanı: üyelerine erişim de kullanım
+  member_names?: string[]; // tip çözülemezse üye adlarıyla da (olası) eşleşir
+  rule?: string; // "route-pattern": express 5 yol kalıbı sözdizimi
+}
+
+interface Found {
+  key: number;
+  file: string;
+  line: number;
+  column: number;
+  snippet: string;
+  via: string;
+  certain: boolean;
+  statement_line: number;
+  receiver_type?: string;
+  alternatives?: string[];
+}
+
+const SOURCE_EXT = /\.(?:[cm]?[jt]sx?)$/;
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "lib-cov", "tmp"]);
+const ROUTE_METHODS = new Set(["all", "get", "post", "put", "patch", "delete", "del", "options",
+  "head", "use", "route"]);
+// path-to-regexp 8 (express 5): '*' adlandırılmalı ('/*splat'), '?' yerine '{...}', düzenli
+// ifade grupları '(...)' ve '+' artık yok
+const OLD_ROUTE_SYNTAX = /\*(?![A-Za-z_$])|[()?+]/;
+
+function projectFiles(root: string): string[] {
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of ts.sys.readDirectory(dir, undefined, undefined, undefined, 1)) {
+      if (SOURCE_EXT.test(entry) && !/\.d\.[cm]?ts$/.test(entry) && !/\.min\.js$/.test(entry)) {
+        files.push(entry);
+      }
+    }
+    for (const sub of ts.sys.getDirectories(dir)) {
+      if (sub.startsWith(".") || SKIP_DIRS.has(sub)) continue;
+      walk(path.join(dir, sub));
+    }
+  };
+  walk(root);
+  return files.sort();
+}
+
+function projectOptions(root: string): ts.CompilerOptions {
+  const defaults: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    esModuleInterop: true,
+    jsx: ts.JsxEmit.Preserve,
+  };
+  let options = defaults;
+  const config = ts.findConfigFile(root, ts.sys.fileExists, "tsconfig.json");
+  if (config && path.dirname(config).startsWith(root)) {
+    const read = ts.readConfigFile(config, ts.sys.readFile);
+    if (!read.error) {
+      options = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(config)).options;
+    }
+  }
+  // Projeyi derlemiyoruz, sadece okuyoruz: JS dosyaları da dahil
+  return { ...options, allowJs: true, checkJs: false, noEmit: true, skipLibCheck: true,
+    composite: false, incremental: false, declaration: false };
+}
+
+function importsPackage(source: ts.SourceFile, pkg: string): boolean {
+  const matches = (text: string) => text === pkg || text.startsWith(pkg + "/");
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier) && matches(node.moduleSpecifier.text)) {
+      found = true;
+    } else if (ts.isCallExpression(node) && node.arguments.length === 1 &&
+        ts.isStringLiteralLike(node.arguments[0]) && matches(node.arguments[0].text) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+         (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
+      found = true;
+    } else if (ts.isExternalModuleReference(node) && ts.isStringLiteral(node.expression) &&
+        matches(node.expression.text)) {
+      found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+function isImportPart(node: ts.Node): boolean {
+  for (let current: ts.Node | undefined = node; current; current = current.parent) {
+    if (ts.isImportDeclaration(current) || ts.isImportEqualsDeclaration(current) ||
+        ts.isExportDeclaration(current)) return true;
+    if (ts.isVariableDeclaration(current)) {
+      return !!current.initializer && (isRequire(current.initializer) ||
+        (ts.isAwaitExpression(current.initializer) && ts.isCallExpression(current.initializer.expression) &&
+         current.initializer.expression.expression.kind === ts.SyntaxKind.ImportKeyword));
+    }
+    if (ts.isStatement(current) || ts.isExpressionStatement(current)) return false;
+  }
+  return false;
+}
+
+function viaOf(node: ts.Node): string {
+  if (isImportPart(node)) return "import";
+  for (let current: ts.Node = node; current.parent; current = current.parent) {
+    const parent = current.parent;
+    if (ts.isHeritageClause(parent)) return "inheritance";
+    if (ts.isDecorator(parent)) return "decorator";
+    if (ts.isExpressionWithTypeArguments(parent)) continue; // extends X<T> / implements X
+    if (ts.isTypeNode(parent)) return "reference";
+    if (ts.isPropertyAccessExpression(parent) && parent.expression === current) continue;
+    if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === current) {
+      return "call";
+    }
+    if (ts.isPropertyAccessExpression(parent) && parent.name === current) {
+      const outer = parent.parent;
+      if ((ts.isCallExpression(outer) || ts.isNewExpression(outer)) && outer.expression === parent) {
+        return "call";
+      }
+      return "attribute";
+    }
+    if (ts.isQualifiedName(parent)) continue;
+    return "reference";
+  }
+  return "reference";
+}
+
+function isRequire(node: ts.Expression): boolean {
+  return ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+    node.expression.text === "require";
+}
+
+function statementLine(node: ts.Node, source: ts.SourceFile): number {
+  let current: ts.Node = node;
+  while (current.parent && !ts.isSourceFile(current.parent) && !ts.isBlock(current.parent) &&
+         !ts.isModuleBlock(current.parent) && !ts.isCaseClause(current.parent) &&
+         !ts.isDefaultClause(current.parent) && !ts.isClassLike(current.parent)) {
+    current = current.parent;
+  }
+  return source.getLineAndCharacterOfPosition(current.getStart(source)).line + 1;
+}
+
+class ImpactFinder {
+  readonly found: Found[] = [];
+  private readonly seen = new Set<string>();
+  private readonly byId = new Map<string, Target>();
+  private readonly byName = new Map<string, Target[]>();
+  private readonly byPath = new Map<string, Target>();
+  private readonly routeRule: Target | undefined;
+
+  constructor(private readonly checker: ts.TypeChecker, private readonly root: string,
+              private readonly pkg: string, targets: Target[]) {
+    for (const target of targets) {
+      if (target.rule === "route-pattern") {
+        this.routeRule = target;
+        continue;
+      }
+      for (const id of target.ids) if (!this.byId.has(id)) this.byId.set(id, target);
+      this.byPath.set(target.path, target);
+      for (const name of [target.name, ...(target.member_names ?? [])]) {
+        const list = this.byName.get(name) ?? [];
+        if (!list.includes(target)) list.push(target);
+        this.byName.set(name, list);
+      }
+    }
+  }
+
+  /** Kimliğe göre hedef; bulunamazsa silinen bir üst sembolün üyesi mi diye bakılır.
+   *  Sembol projenin kendi sınıfında tanımlıysa (class Wrapper extends OpenAIApi içinde
+   *  createEmbedding'i ezmek gibi) taban sınıftaki aynı adlı üyeye de bakılır. */
+  private match(symbol: ts.Symbol | undefined, depth = 0): Target | undefined {
+    if (!symbol || depth > 5) return undefined;
+    const inherited = this.matchIds(symbolIds(symbol));
+    if (inherited) return inherited;
+    for (const decl of symbol.declarations ?? []) {
+      const owner = decl.parent;
+      if (!owner || !ts.isClassLike(owner) || !(ts.isClassElement(decl))) continue;
+      const heritage = owner.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
+      if (!heritage?.types.length) continue;
+      const base = this.checker.getTypeAtLocation(heritage.types[0]);
+      const found = this.match(base.getProperty(symbol.name), depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  /** Projede tanımlı bir sınıf silinen bir kütüphane sınıfından türüyorsa (class Wrapper
+   *  extends OpenAIApi), o sınıfa yapılan her başvuru da etkilenir: new Wrapper(...),
+   *  alan tipi 'openai: Wrapper'. */
+  private baseClassTarget(symbol: ts.Symbol | undefined): Target | undefined {
+    if (!symbol || !(symbol.flags & ts.SymbolFlags.Class)) return undefined;
+    const decl = symbol.declarations?.[0];
+    if (!decl || decl.getSourceFile().fileName.includes("node_modules")) return undefined;
+    const pending = [this.checker.getDeclaredTypeOfSymbol(symbol)];
+    for (let guard = 0; pending.length && guard < 10; guard++) {
+      const type = pending.shift()!;
+      if (!type.isClassOrInterface()) continue;
+      for (const base of this.checker.getBaseTypes(type)) {
+        const target = this.matchIds(base.symbol ? symbolIds(base.symbol) : []);
+        if (target?.members) return target;
+        pending.push(base);
+      }
+    }
+    return undefined;
+  }
+
+  /** Paket kurulu değilse import edilen ad çözülemez; ama hangi addan geldiği bellidir:
+   *  import { Configuration as C } from "openai" -> C her geçtiği yerde openai.Configuration. */
+  private unresolvedImport(alias: ts.Symbol | undefined, resolved: ts.Symbol | undefined): Target | undefined {
+    if (!alias || !(alias.flags & ts.SymbolFlags.Alias) || resolved?.declarations?.length) return undefined;
+    const decl = alias.declarations?.[0];
+    if (!decl || !ts.isImportSpecifier(decl)) return undefined;
+    const module = decl.parent.parent.parent.moduleSpecifier;
+    if (!ts.isStringLiteral(module) || module.text !== this.pkg) return undefined;
+    return this.byPath.get(`${this.pkg}.${(decl.propertyName ?? decl.name).text}`);
+  }
+
+  private matchIds(ids: string[]): Target | undefined {
+    for (const id of ids) {
+      const direct = this.byId.get(id);
+      if (direct) return direct;
+      let [file, qualified] = id.split("#");
+      while (qualified.includes(".")) {
+        qualified = qualified.slice(0, qualified.lastIndexOf("."));
+        const parent = this.byId.get(`${file}#${qualified}`);
+        if (parent?.members) return parent;
+      }
+    }
+    return undefined;
+  }
+
+  private resolve(symbol: ts.Symbol | undefined): ts.Symbol | undefined {
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) {
+      try {
+        return this.checker.getAliasedSymbol(symbol);
+      } catch {
+        return symbol;
+      }
+    }
+    return symbol;
+  }
+
+  private add(target: Target, node: ts.Node, source: ts.SourceFile, via: string,
+              certain: boolean, extra: Partial<Found> = {}): void {
+    const start = node.getStart(source);
+    const position = source.getLineAndCharacterOfPosition(start);
+    const key = `${target.key}:${source.fileName}:${position.line}:${position.character}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    const lineText = source.text.split(/\r?\n/)[position.line] ?? "";
+    this.found.push({
+      key: target.key,
+      file: path.relative(this.root, source.fileName).split(path.sep).join("/"),
+      line: position.line + 1,
+      column: position.character + 1,
+      snippet: lineText.trim().slice(0, 200),
+      via,
+      certain,
+      statement_line: statementLine(node, source),
+      ...extra,
+    });
+  }
+
+  private receiverType(node: ts.Identifier): string | undefined {
+    const parent = node.parent;
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
+      const type = this.checker.getTypeAtLocation(parent.expression);
+      return clean(this.checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation)).slice(0, 80);
+    }
+    return undefined;
+  }
+
+  private isUnresolvedReceiver(node: ts.Identifier): boolean {
+    const parent = node.parent;
+    if (!(ts.isPropertyAccessExpression(parent) && parent.name === node)) return false;
+    const type = this.checker.getTypeAtLocation(parent.expression);
+    return !!(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
+  }
+
+  scan(source: ts.SourceFile): void {
+    const usesPackage = importsPackage(source, this.pkg);
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) this.identifier(node, source, usesPackage);
+      else if (ts.isClassLike(node)) this.overrides(node, source);
+      else if (ts.isObjectLiteralExpression(node)) this.objectLiteral(node, source);
+      if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && !node.expression.getText(source).startsWith("super")) {
+        this.signature(node, source);
+      }
+      if (ts.isCallExpression(node) && this.routeRule) this.route(node, source, usesPackage);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+
+  private identifier(node: ts.Identifier, source: ts.SourceFile, usesPackage: boolean): void {
+    let symbol = this.checker.getSymbolAtLocation(node);
+    const parent = node.parent;
+    // const { Configuration } = require("openai")  /  const { body } = req
+    if (ts.isBindingElement(parent) && (parent.propertyName ?? parent.name) === node &&
+        ts.isObjectBindingPattern(parent.parent)) {
+      const type = this.checker.getTypeAtLocation(parent.parent);
+      symbol = type.getProperty(node.text) ?? symbol;
+    }
+    const original = symbol;
+    symbol = this.resolve(symbol);
+    const target = this.match(symbol) ?? this.baseClassTarget(symbol) ?? this.unresolvedImport(original, symbol);
+    if (target) {
+      this.add(target, node, source, viaOf(node), true,
+        { receiver_type: this.receiverType(node) });
+      return;
+    }
+    if (!usesPackage) return;
+    // Tip çözülemedi (paket kurulu değil, ya da alıcı 'any'): isimle eşleştirme
+    const known = !!symbol?.declarations?.length;
+    if (known && !this.isUnresolvedReceiver(node)) return;
+    if (ts.isImportSpecifier(parent) && parent.parent.parent.parent &&
+        ts.isImportDeclaration(parent.parent.parent.parent)) {
+      const exact = this.byPath.get(`${this.pkg}.${(parent.propertyName ?? parent.name).text}`);
+      if (exact && (parent.propertyName ?? parent.name) === node) {
+        this.add(exact, node, source, "import", true);
+      }
+      return;
+    }
+    const isMemberName = ts.isPropertyAccessExpression(parent) && parent.name === node;
+    if (!isMemberName) return;
+    const candidates = this.byName.get(node.text) ?? [];
+    if (candidates.length === 0) return;
+    const alternatives = candidates.map((c) => c.path);
+    this.add(candidates[0], node, source, viaOf(node), false,
+      { alternatives: alternatives.length > 1 ? alternatives.slice(1) : undefined,
+        receiver_type: this.receiverType(node) });
+  }
+
+  /** new Wrapper(config): Wrapper'ın kendi yapıcısı yoksa OpenAIApi'nin yapıcısı çağrılır;
+   *  ya da kütüphane tipindeki bir değişken üzerinden çağrı. Çözülen imzanın bildirimi. */
+  private signature(node: ts.CallExpression | ts.NewExpression, source: ts.SourceFile): void {
+    let declaration: ts.Declaration | undefined;
+    try {
+      declaration = this.checker.getResolvedSignature(node)?.declaration as ts.Declaration | undefined;
+    } catch {
+      return;
+    }
+    if (!declaration || ts.isJSDocSignature(declaration) ||
+        !declaration.getSourceFile().fileName.includes("node_modules")) return;
+    const target = this.matchIds([declarationId(declaration)]);
+    if (!target) return;
+    const callee = node.expression;
+    const anchor = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+    this.add(target, anchor, source, "call", true);
+  }
+
+  /** class MyApi extends OpenAIApi { createCompletion() {...} }: değişen bir üyeyi ezme */
+  private overrides(node: ts.ClassLikeDeclaration, source: ts.SourceFile): void {
+    const heritage = node.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
+    if (!heritage || !heritage.types.length) return;
+    const base = this.checker.getTypeAtLocation(heritage.types[0]);
+    for (const member of node.members) {
+      const name = member.name && declarationName(member);
+      if (!name || !member.name) continue;
+      const target = this.match(base.getProperty(name));
+      if (target) this.add(target, member.name, source, "override", true);
+    }
+  }
+
+  /** new Configuration({ apiKey }) : nesnenin özellikleri parametre tipinin özellikleri */
+  private objectLiteral(node: ts.ObjectLiteralExpression, source: ts.SourceFile): void {
+    const contextual = this.checker.getContextualType(node);
+    if (!contextual) return;
+    for (const property of node.properties) {
+      if (!property.name) continue;
+      const name = declarationName(property);
+      if (!name) continue;
+      const target = this.match(contextual.getProperty(name));
+      if (target) this.add(target, property.name, source, "reference", true);
+    }
+  }
+
+  /** app.get('*', ...): express 5'te yol kalıbı sözdizimi değişti */
+  private route(node: ts.CallExpression, source: ts.SourceFile, usesPackage: boolean): void {
+    const callee = node.expression;
+    const first = node.arguments[0];
+    if (!this.routeRule || !ts.isPropertyAccessExpression(callee) ||
+        !ROUTE_METHODS.has(callee.name.text) || !first || !ts.isStringLiteralLike(first) ||
+        !OLD_ROUTE_SYNTAX.test(first.text)) return;
+    const receiver = this.checker.getTypeAtLocation(callee.expression);
+    const typeSymbol = receiver.getSymbol() ?? receiver.aliasSymbol;
+    const ids = typeSymbol ? symbolIds(typeSymbol) : [];
+    const isExpress = ids.some((id) => /^@types\/express(-serve-static-core)?\//.test(id) ||
+                                       id.startsWith("express/") || id.startsWith("router/"));
+    const unresolved = !!(receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
+    const looksLikeApp = /^(app|router|route|server|api)$/i.test(callee.expression.getText(source));
+    if (isExpress || (unresolved && usesPackage && looksLikeApp)) {
+      this.add(this.routeRule, first, source, "call", isExpress,
+        { receiver_type: clean(this.checker.typeToString(receiver)).slice(0, 80) });
+    }
+  }
+}
+
+function impact(root: string, pkg: string, targets: Target[]) {
+  const files = projectFiles(root);
+  const options = projectOptions(root);
+  const program = ts.createProgram(files, options);
+  const checker = program.getTypeChecker();
+  const finder = new ImpactFinder(checker, root, pkg, targets);
+  const scanned: string[] = [];
+  for (const file of files) {
+    const source = program.getSourceFile(file);
+    if (!source) continue;
+    scanned.push(file);
+    finder.scan(source);
+  }
+  const containing = path.join(root, "__code_update_bot_entry__.ts");
+  const resolved = ts.resolveModuleName(pkg, containing, options, ts.sys).resolvedModule;
+  return {
+    files_scanned: scanned.length,
+    package_types: resolved ? moduleRelative(resolved.resolvedFileName) : null,
+    usages: finder.found,
+  };
+}
+
 function option(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
   return index >= 0 ? args[index + 1] : undefined;
@@ -359,7 +837,19 @@ function main(argv: string[]): number {
     console.log(JSON.stringify(surface));
     return 0;
   }
-  console.log(JSON.stringify({ error: `henüz hazır değil: ${command ?? "komut yok"}` }));
+  if (command === "impact") {
+    const project = option(args, "--project");
+    const pkg = option(args, "--package");
+    const targetsFile = option(args, "--targets");
+    if (!project || !pkg || !targetsFile) {
+      console.log(JSON.stringify({ error: "kullanım: impact --project <klasör> --package <ad> --targets <json>" }));
+      return 2;
+    }
+    const targets = JSON.parse(ts.sys.readFile(targetsFile) ?? "[]") as Target[];
+    console.log(JSON.stringify(impact(path.resolve(project), pkg, targets)));
+    return 0;
+  }
+  console.log(JSON.stringify({ error: `bilinmeyen komut: ${command ?? "komut yok"}` }));
   return 2;
 }
 

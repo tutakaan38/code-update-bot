@@ -57,6 +57,27 @@ RULES = {
                    "api": "openai v3 API'si (Configuration, OpenAIApi, ChatCompletion... tipleri)"},
 }
 
+# Hafta 3 Çarşamba: botun bulduğu ama yukarıdaki yöntemin kaçırdığı satırlar, elle incelenip
+# doğru cevaba eklendi (source = "inceleme"). Etkilenmeyen bot satırları için "reviewed"
+# etiketleri (U: doğru API ama satır etkilenmiyor, N: yanlış eşleşme) de burada tutulur.
+EXTRA_ITEMS = {
+    "opencommit": [
+        {"file": "src/engine/openAi.ts", "line": 68, "api": "Configuration", "kind": "removed",
+         "note": "new OpenAiApiConfiguration(  (Configuration'ın takma adı: kalıp bunu "
+                 "göremiyor)", "source": "inceleme"},
+        {"file": "src/engine/openAi.ts", "line": 75, "api": "Configuration", "kind": "removed",
+         "note": "this.openAiApiConfiguration.basePath = basePath;  (silinen sınıfın üyesi)",
+         "source": "inceleme"},
+        {"file": "test/unit/gemini.test.ts", "line": 2, "api": "ChatCompletionRequestMessage",
+         "kind": "removed", "note": "import { ChatCompletionRequestMessage } from 'openai';  "
+         "(test dosyası: kalıp testleri kapsamıyordu)", "source": "inceleme"},
+        {"file": "test/unit/gemini.test.ts", "line": 93, "api": "ChatCompletionRequestMessage",
+         "kind": "removed", "note": "const messages: ChatCompletionRequestMessage[] = [",
+         "source": "inceleme"},
+    ],
+}
+REVIEWED: dict[str, list[dict]] = {}
+
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, text=True,
@@ -162,6 +183,7 @@ def main() -> int:
         rule = RULES[name]
         items = (upstream_items if rule["method"] == "upstream" else pattern_items)(
             repo, project, rule)
+        items += EXTRA_ITEMS.get(name, [])
         unique = {(i["file"], i["line"]): i for i in items}
         data = {
             "project": name, "library": project["library"],
@@ -170,7 +192,7 @@ def main() -> int:
                 commit=project["commit"][:10], after=project["upstream_after"][:10],
                 api=rule.get("api", "")),
             "items": sorted(unique.values(), key=lambda i: (i["file"], i["line"])),
-            "reviewed": [],
+            "reviewed": REVIEWED.get(name, []),
         }
         GROUND_TRUTH.mkdir(exist_ok=True)
         (GROUND_TRUTH / f"{name}.json").write_text(

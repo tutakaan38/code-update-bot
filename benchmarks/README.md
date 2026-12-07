@@ -100,9 +100,24 @@ bir API kullanıyor" demek. Listeler botun mantığından **bağımsız** kaynak
 | Upstream (blok) | Geçiş commit'inde değişen her blok bir madde (`line`–`end_line`), [`node_ground_truth.py`](node_ground_truth.py) | agent-viewer, job-radar, llamaindex-ts |
 | Geçiş rehberi kalıpları | openai-node v3 → v4 rehberindeki kaldırılan sınıf/tip/metot adları | opencommit |
 
-Node listeleri henüz botun bulduklarıyla karşılaştırılıp incelenmedi (`reviewed` boş); bu,
-Node etki analizinin yazıldığı Çarşamba günü yapılacak. `measure.py` Node projelerini şimdilik
-atlıyor.
+Node listeleri Hafta 3 Çarşamba günü botun bulduklarıyla karşılaştırıldı. Botun bulup kalıp
+listesinin kaçırdığı 4 opencommit satırı (takma adla içe aktarılmış `Configuration`, silinen
+sınıfın üyesi, test dosyası) elle doğrulanıp `node_ground_truth.py` içindeki `EXTRA_ITEMS` ile
+doğru cevaba eklendi (`source: "inceleme"`).
+
+### Node etki analizi (Hafta 3 Çarşamba)
+
+`uv run python benchmarks/measure.py` (önce `run.py` ile eski sürümler kurulmuş olmalı):
+
+| Proje | recall | precision | madde | Not |
+|---|---|---|---|---|
+| opencommit | %100 | %100 | 44/44 | Takma adlar (`Configuration as OpenAiApiConfiguration`) ve test dosyaları dahil |
+| llamaindex-ts | %50 | %100 | 12/24 | Kaçırılanların 8'i `handleOpenAIStream.ts`: `response: any` üzerinden akış okuması (tip yok); 2'si yanıt biçimi (`response.data.choices`); 1'i `export * from "openai"`; 1'i bulunan `new Configuration({` deyiminin kapanış satırı (ayrı madde) |
+| job-radar | %100 | %100 | 1/1 | express 5 yol kalıbı kuralı (`known.py`): `app.get("*")` |
+| agent-viewer | %17 | %100 | 1/6 | Bulunan: `app.options('*')`. Kaçırılanlar `req.body`, hata işleyici, `app.listen` geri çağırması: tiplerde görünmeyen davranış değişiklikleri (`--notes` ile sürüm notlarından) |
+
+Node projelerinde bulunan her satır doğru cevapta (precision %100); hiç "olası" kayıt yok,
+çünkü tipler projenin kendi `node_modules`'undan çözülüyor.
 
 ### Node API farkı (Hafta 3 Salı)
 
