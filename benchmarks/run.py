@@ -214,8 +214,9 @@ def parse_node_output(text: str) -> TestResult:
         if files and (m := re.search(r"(\d+) failed", files.group(1))):
             result.errors += max(0, int(m.group(1)) - result.failed)
     else:
+        # node --test: Node 22'ye kadar TAP ("# pass 55"), Node 23+ spec ("ℹ pass 55")
         for word, field in (("pass", "passed"), ("fail", "failed"), ("skipped", "skipped")):
-            if m := re.search(rf"^# {word} (\d+)$", text, re.MULTILINE):
+            if m := re.search(rf"^(?:#|ℹ) {word} (\d+)$", text, re.MULTILINE):
                 setattr(result, field, int(m.group(1)))
     return result
 

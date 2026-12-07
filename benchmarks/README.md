@@ -129,6 +129,22 @@ Node projelerinde bulunan her satır doğru cevapta (precision %100); hiç "olas
 | openai 3.3.0 → 4.56.0 | paketin kendi tipleri | 70 değişiklik: 67 silinen, 3 taşınan | opencommit kalıp listesindeki 14 sınıf/tip adının 14'ü de bulunuyor (`OpenAIApi`, `Configuration`, `CreateChatCompletionRequest`, ...). |
 | openai 3.3.0 → 4.0.0 | paketin kendi tipleri | 70 değişiklik: 65 silinen, 5 taşınan | llamaindex-ts'in kullandığı `OpenAIApi`, `Configuration`, `CreateChatCompletionRequest` silinenler arasında. |
 
+### Node codemod ve doğrulama (Hafta 3 Perşembe)
+
+`code-update-bot codemod <proje> <paket> <eski> <yeni> --verify` (LLM'siz, sadece hazır şablonlar):
+
+| Proje | Codemod | Doğrulama (eski → yeni → yeni + düzeltme) | Sonuç |
+|---|---|---|---|
+| job-radar | `app.get("*")` → `app.get("/{*splat}")` (şablon; upstream'in yaptığının aynısı) | 184 geçti → 16 kırık → 184 geçti | DOĞRULANDI, 16 test düzeldi |
+| agent-viewer | `app.options('*')` → `app.options('/{*splat}')` (şablon) | 424 geçti → 6 test dosyası çöktü → 424 geçti | DOĞRULANDI, 22 test düzeldi |
+| opencommit | openai değişiklikleri LLM ister | Testler (7) openai kodunu çalıştırmıyor; kırılmayı tsc yakalıyor. Proje tsconfig'i `src/`'yi kapsamadığı için bot düzeltilen dosyaları da içeren ek bir ayar dosyası yazıyor | LLM ile denenecek |
+| llamaindex-ts | openai değişiklikleri LLM ister | 29 geçti → 3 test dosyası derlenemiyor (pnpm çalışma alanı kopyalanıp yükseltiliyor) | LLM ile denenecek |
+
+Sahte bir LLM codemod'u ile opencommit'te denendi: `ChatCompletionRequestMessage` tipini
+`OpenAI.Chat.ChatCompletionMessageParam` yapan dönüşüm 12 dosyada 28 kullanıma uygulandı; doğrulama kalan
+tsc hatalarını (`Configuration`, `OpenAIApi`, ...) "hâlâ kırık", dönüşümün getirdiği 2 tip
+hatasını "yeni tip hatası" olarak doğru ayırdı.
+
 `reviewed` listesi, doğru cevapta olmayan bot satırlarının elle verilmiş etiketleri:
 **U** = doğru API ama bu satır etkilenmiyor (ör. imza "sadece isimle" oldu, çağrı zaten isimle),
 **N** = yanlış eşleşme (ör. `app.config.get()` bir sözlük çağrısı).

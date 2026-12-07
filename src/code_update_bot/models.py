@@ -197,6 +197,7 @@ class VerificationResult:
     type_errors_added: list[str] = field(default_factory=list)  # düzeltmenin getirdiği
     type_errors_removed: int = 0  # düzeltmenin giderdiği
     typecheck: str = ""  # "tamam" | "atlandı: ..." | hata mesajı
+    typechecker: str = "pyright"  # Node: "tsc"
     workdir: str = ""  # izole kopya (--keep ile korunur)
     notes: list[str] = field(default_factory=list)
 

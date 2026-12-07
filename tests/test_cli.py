@@ -4,17 +4,10 @@ from code_update_bot.cli import main
 
 
 def test_hazir_olmayan_komut_duzgun_mesaj_verir(tmp_path, capsys):
-    from code_update_bot.models import Change, ChangeKind, Usage
-
-    change = Change(package="express", old_version="4.21.0", new_version="5.0.0",
-                    kind=ChangeKind.REMOVED, symbol="express.Request.param", new_symbol=None,
-                    description="", source="api_diff")
-    usage = Usage(file="a.js", line=1, column=1, snippet="req.param('x')", change=change)
-    (tmp_path / "etki.json").write_text(json.dumps({
-        "package": "express", "old_version": "4.21.0", "new_version": "5.0.0",
-        "usages": [usage.to_dict()]}))
-    kod = main(["codemod", str(tmp_path), "express", "4.21.0", "5.0.0", "--ecosystem", "node",
-                "--usages", str(tmp_path / "etki.json"), "--no-llm"])
+    # Node'da test kapsamı (--coverage) henüz yok
+    (tmp_path / "fark.json").write_text("[]")
+    kod = main(["analyze", str(tmp_path), "express", "4.21.0", "5.0.0", "--ecosystem", "node",
+                "--changes", str(tmp_path / "fark.json"), "--coverage"])
     assert kod == 2
     assert "henüz hazır değil" in capsys.readouterr().out
 

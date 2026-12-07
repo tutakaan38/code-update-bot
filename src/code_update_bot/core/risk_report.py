@@ -239,7 +239,8 @@ def _assess_verification(v: dict, report: RiskReport, reasons: list) -> None:
     if v.get("type_errors_added"):
         report.items.append(RiskItem(
             RiskLevel.MEDIUM, f"Düzeltmenin getirdiği {len(v['type_errors_added'])} tip hatası",
-            "typecheck", "pyright", [e.split(": ", 1)[0] for e in v["type_errors_added"]]))
+            "typecheck", v.get("typechecker", "pyright"),
+            [e.split(": ", 1)[0] for e in v["type_errors_added"]]))
 
 
 def _test_error(after: dict, test: str) -> str:
@@ -456,13 +457,19 @@ def to_markdown(report: RiskReport, data: dict | None = None) -> str:
         lines += [f"- ⚠️ {m}" for m in dependencies.get("manual", [])]
         lines.append("")
 
+    node = (data or {}).get("ecosystem") == "node"
     lines += ["## Yöntem", "",
-              ("- **Etki analizi:** API farkları (griffe) ve sürüm notları (LLM) → projedeki "
-              "kullanımlar (LibCST, pyright ile tip doğrulama)."),
-              ("- **Düzeltme:** hazır şablonlar ve LLM'in yazdığı codemod'lar; kısıtlı ayrı "
-              "süreçte, sadece hedef satırlar değişir."),
-              ("- **Doğrulama:** projenin kopyasında, yeni sürümün kurulu olduğu ayrı ortamda "
-              "pytest + pyright; eski sürüm sonuçlarıyla test bazında karşılaştırma."),
+              ("- **Etki analizi:** API farkları (.d.ts, TypeScript Compiler API) ve sürüm "
+               "notları (LLM) → projedeki kullanımlar (TypeScript tip denetleyicisi)."
+               if node else
+               "- **Etki analizi:** API farkları (griffe) ve sürüm notları (LLM) → projedeki "
+               "kullanımlar (LibCST, pyright ile tip doğrulama)."),
+              ("- **Düzeltme:** hazır şablonlar ve LLM'in yazdığı codemod'lar "
+               f"({'ts-morph' if node else 'LibCST'}); kısıtlı ayrı süreçte, sadece hedef "
+               "satırlar değişir."),
+              ("- **Doğrulama:** projenin kopyasında, kütüphanenin yeni sürümüyle "
+               + ("`tsc --noEmit` + `npm test`" if node else "pytest + pyright")
+               + "; eski sürüm sonuçlarıyla test bazında karşılaştırma."),
               ("- **Davranış karşılaştırması:** etkilenen saf fonksiyon ve sınıflar aynı "
               "girdilerle (Hypothesis) iki sürümde çağrılır."),
               ("- **Risk:** otomatik düzeltilemeyen veya kırılan her şey yüksek; olası "
@@ -514,10 +521,11 @@ def _tests_section(v: dict | None, attempts: list[dict]) -> list[str]:
         if v.get("typecheck") == "tamam":
             added = v.get("type_errors_added", [])
             verdict = f"{len(added)} yeni hata" if added else "düzeltme yeni hata getirmedi"
-            lines += [f"pyright: {verdict} ({v.get('type_errors_removed', 0)} hata giderildi).",
+            checker = v.get("typechecker", "pyright")
+            lines += [f"{checker}: {verdict} ({v.get('type_errors_removed', 0)} hata giderildi).",
                       ""]
         elif v.get("typecheck"):
-            lines += [f"pyright: {v['typecheck']}.", ""]
+            lines += [f"{v.get('typechecker', 'pyright')}: {v['typecheck']}.", ""]
     else:
         lines += [f"Doğrulama yapılamadı: {v.get('output', '')[:300]}", ""]
     if len(attempts) > 1 or any(a.get("actions") for a in attempts):

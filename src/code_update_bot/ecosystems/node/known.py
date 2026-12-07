@@ -67,3 +67,16 @@ def rule_for(change: Change) -> str | None:
         if known.package == change.package and known.symbol == change.symbol:
             return known.rule
     return None
+
+
+# Silinen ama birebir karşılığı olan üyeler: hazır "rename-member" şablonuyla düzeltilir
+# (LLM gerekmez). Anahtar: API farkındaki sembol; değer: yeni üye adı.
+KNOWN_RENAMES = {
+    ("express", "express.Response.sendfile"): "sendFile",
+    ("express", "express.Application.del"): "delete",
+    ("express", "express.Router.del"): "delete",
+}
+
+
+def rename_for(change: Change) -> str | None:
+    return KNOWN_RENAMES.get((change.package, change.symbol))

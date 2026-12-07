@@ -61,6 +61,8 @@ uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --python ./proje/.
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --changes pydantic-sonuc.json  # --notes çıktısıyla
 uv run code-update-bot analyze ./proje pydantic 1.10.13 2.5.3 --coverage --output etki.json
 uv run code-update-bot analyze ./node-proje openai 3.3.0 4.0.0     # Node: ekosistem package.json'dan
+uv run code-update-bot codemod ./node-proje express 4.22.3 5.2.1 --verify --diff  # tsc + npm test
+uv run code-update-bot fix ./node-proje --package express --to 5.2.1
 
 # Codemod: kesin kullanımları düzelten diff (proje dosyaları değiştirilmez)
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --diff
@@ -94,7 +96,18 @@ parametre tipine göre nesne özellikleri. Silinen bir sınıfın üyelerine eri
 türeyen proje sınıfları da bulunur. Paket projede kurulu değilse import edilen adlarla eşleştirilir
 (üye erişimleri "olası"). Tiplerde görünmeyen bilinen davranış değişiklikleri
 (`ecosystems/node/known.py`, ör. express 5'in yol kalıbı sözdizimi) ayrıca aranır.
-Node'da `codemod` ve `fix` Hafta 3 boyunca ekleniyor.
+Node'da `codemod` her değişiklik için bir ts-morph dönüşümü kullanır: hazır şablonlar
+(express 5 yol kalıbı `'*'` → `'/{*splat}'`, `res.sendfile` → `res.sendFile` gibi ad
+değişiklikleri) ya da LLM'in yazdığı `function transform(file, ctx)`. LLM kodu statik olarak
+denetlenir, ayrı bir süreçte Node'un izin modeliyle (`--permission`: dosya yazma ve alt süreç
+yasak) ve bir vm bağlamında çalışır; hedef deyimlerin ve import'ların dışına taşan değişiklik
+reddedilir. `--verify` projeyi (monorepo'da çalışma alanını) node_modules'uyla birlikte geçici
+bir klasöre kopyalar, kütüphaneyi orada npm / pnpm / yarn ile yükseltir (`--ignore-scripts`;
+projede `@types/<paket>` varsa o da) ve `tsc --noEmit` + `npm test` sonuçlarını eski sürüm,
+düzeltmesiz yeni sürüm ve düzeltmeli yeni sürüm için test bazında karşılaştırır. Test betiği
+doğrudan jest ya da vitest ise JSON raporlayıcı kullanılır; değilse çıktıdan dosya bazında
+(PASS/FAIL, TAP) okunur. Node'da doğrulama döngüsü (onarım denemeleri), test kapsamı ve
+diferansiyel test henüz yok.
 
 `analyze` üç aşamada çalışır:
 

@@ -36,3 +36,11 @@ def test_node_test_ozeti():
     r = run_modulu().parse_node_output("not ok 5 - x\n# tests 40\n# suites 0\n# pass 34\n"
                                        "# fail 6\n# cancelled 0\n# skipped 0\n")
     assert (r.passed, r.failed) == (34, 6)
+
+
+def test_node_test_spec_ozeti():
+    """Node 23+: node --test çıktısı borulu olsa da 'spec' biçiminde."""
+    r = run_modulu().parse_node_output("✔ says hi (0.8ms)\n✖ tests/x.test.mjs (36ms)\n"
+                                       "ℹ tests 56\nℹ suites 0\nℹ pass 55\nℹ fail 1\n"
+                                       "ℹ skipped 0\n")
+    assert (r.passed, r.failed) == (55, 1)

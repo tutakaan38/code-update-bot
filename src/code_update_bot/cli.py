@@ -620,7 +620,7 @@ def _fix(eco, args) -> int:
     # 2. Etkilenen yerler ve test kapsamı
     _log(f"[2/6] Etki analizi: {len(changes)} değişiklik projede aranıyor")
     usages = _find_usages(eco, args, project, changes)
-    if usages and not args.no_coverage:
+    if usages and not args.no_coverage and eco.name == "python":  # Node'da kapsam henüz yok
         _log("      Test kapsamı: projenin testleri coverage ile çalışıyor (eski sürüm)")
         try:
             usages = eco.analyzer.add_coverage(project, usages, python=python,
@@ -967,14 +967,14 @@ def _print_verification(v, args) -> None:
                     print(f"    ... ve {len(tests) - 5} tane daha")
     if v.typecheck == "tamam":
         if v.type_errors_added:
-            print(f"  pyright: düzeltme {len(v.type_errors_added)} yeni hata getirdi:")
+            print(f"  {v.typechecker}: düzeltme {len(v.type_errors_added)} yeni hata getirdi:")
             for error in v.type_errors_added[:5]:
                 print(f"    - {error}")
         else:
-            print(f"  pyright: düzeltme yeni hata getirmedi ({v.type_errors_removed} hata "
+            print(f"  {v.typechecker}: düzeltme yeni hata getirmedi ({v.type_errors_removed} hata "
                   "giderildi)")
     elif v.typecheck:
-        print(f"  pyright: {v.typecheck}")
+        print(f"  {v.typechecker}: {v.typecheck}")
     if (v.after is not None and not v.after.started) or (v.after is None and v.output):
         print("  Ayrıntı:")
         for line in v.output.splitlines()[-15:]:

@@ -44,7 +44,7 @@ from .known import known_changes
 
 CACHE_SCHEMA = 2  # 2: bilinen davranış değişiklikleri (known.py) eklendi
 ANALYZER_SOURCE = Path(__file__).parent / "js"
-ANALYZER_FILES = ("analyze.ts", "package.json", "package-lock.json", "tsconfig.json")
+ANALYZER_FILES = ("analyze.ts", "codemod.ts", "package.json", "package-lock.json", "tsconfig.json")
 SECRET_RE = re.compile(r"API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY", re.IGNORECASE)
 
 CONFIDENCE_TYPE_TEXT = 0.8  # tip metni değişti (gerçekten kırıcı mı, metinden kesin bilinemez)
@@ -78,8 +78,7 @@ SurfaceLoader = Callable[[str, str], Surface]
 def node_environment() -> dict[str, str]:
     """npm/node alt süreçleri için ortam: API anahtarı gibi gizli değişkenler aktarılmaz."""
     env = {k: v for k, v in os.environ.items() if not SECRET_RE.search(k)}
-    env.update(CI="1", NO_UPDATE_NOTIFIER="1", npm_config_fund="false",
-               npm_config_audit="false", npm_config_update_notifier="false")
+    env.update(CI="1", NO_UPDATE_NOTIFIER="1")
     return env
 
 

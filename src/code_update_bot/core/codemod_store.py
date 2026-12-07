@@ -51,8 +51,11 @@ def _digest(text: str) -> str:
 
 
 class CodemodStore:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, suffix: str = ".py", comment: str = "#"):
+        # suffix/comment: Node codemod'ları JavaScript (".js", "//")
         self.root = root / "codemods"
+        self.suffix = suffix
+        self.comment = comment
 
     @staticmethod
     def key(change: Change, unit: str) -> str:
@@ -82,7 +85,7 @@ class CodemodStore:
             return None
         stored = StoredCodemod(**{k: meta[k] for k in StoredCodemod.__dataclass_fields__
                                   if k in meta})
-        code_file = base.with_suffix(".py")
+        code_file = base.with_suffix(self.suffix)
         if stored.can_fix:
             if not code_file.exists():
                 return None
@@ -99,13 +102,14 @@ class CodemodStore:
         base.parent.mkdir(parents=True, exist_ok=True)
         stored = StoredCodemod(key, origin, can_fix, explanation, code, model,
                                datetime.now(UTC).isoformat(timespec="seconds"),
-                               str(base.with_suffix(".py")) if can_fix else "", pattern)
+                               str(base.with_suffix(self.suffix)) if can_fix else "", pattern)
         if can_fix:
-            header = (f"# Code Update Bot codemod: {change.symbol} ({change.kind.value})\n"
-                      f"# {change.package} {change.old_version} -> {change.new_version}\n"
-                      f"# Kaynak: {origin} {model}\n# {explanation}\n\n")
-            stored.code = code if code.startswith("# Code Update Bot") else header + code
-            base.with_suffix(".py").write_text(stored.code, encoding="utf-8")
+            c = self.comment
+            header = (f"{c} Code Update Bot codemod: {change.symbol} ({change.kind.value})\n"
+                      f"{c} {change.package} {change.old_version} -> {change.new_version}\n"
+                      f"{c} Kaynak: {origin} {model}\n{c} {explanation}\n\n")
+            stored.code = code if code.startswith(f"{c} Code Update Bot") else header + code
+            base.with_suffix(self.suffix).write_text(stored.code, encoding="utf-8")
         meta = {**asdict(stored), "code_sha256": _digest(stored.code) if can_fix else "",
                 "change": change.to_dict()}
         meta.pop("code")
