@@ -44,7 +44,8 @@ from .known import known_changes
 
 CACHE_SCHEMA = 2  # 2: bilinen davranış değişiklikleri (known.py) eklendi
 ANALYZER_SOURCE = Path(__file__).parent / "js"
-ANALYZER_FILES = ("analyze.ts", "codemod.ts", "package.json", "package-lock.json", "tsconfig.json")
+ANALYZER_FILES = ("analyze.ts", "codemod.ts", "difftest.ts", "difftest-harness.ts", "package.json",
+                  "package-lock.json", "tsconfig.json")
 SECRET_RE = re.compile(r"API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY", re.IGNORECASE)
 
 CONFIDENCE_TYPE_TEXT = 0.8  # tip metni değişti (gerçekten kırıcı mı, metinden kesin bilinemez)

@@ -145,6 +145,22 @@ Sahte bir LLM codemod'u ile opencommit'te denendi: `ChatCompletionRequestMessage
 tsc hatalarını (`Configuration`, `OpenAIApi`, ...) "hâlâ kırık", dönüşümün getirdiği 2 tip
 hatasını "yeni tip hatası" olarak doğru ayırdı.
 
+### Node diferansiyel test (Hafta 3 Cuma)
+
+`codemod ... --difftest` aday seçimi (dışa açık, saf, üst düzey fonksiyon ya da sabit değer):
+
+| Proje | Aday | Neden az |
+|---|---|---|
+| opencommit | `src/prompts.INIT_DIFF_PROMPT` (değer) | Modül yüklenirken ayar doğrulaması `process.exit(1)` çağırıyor (API anahtarı yok): "eski sürümde yüklenemedi". Diğer kullanımlar `export` edilmemiş ya da `await` içeriyor |
+| llamaindex-ts | yok | Bütün kullanımlar sınıf metotlarında (`OpenAIEmbedding`, `OpenAI`, `OpenAIWrapper`) |
+| job-radar | yok | `createApp` `node:fs` kullanıyor |
+| agent-viewer | yok | Kullanım modül düzeyinde (`app.options(...)`) |
+
+Bu projelerde davranış farkı, testler ve `tsc` ile yakalanıyor. Diferansiyel testin farkı
+bulduğu durum `tests/test_node_difftest.py`'de: kütüphanenin yeni sürümü `label()`'ın
+sonucunu sessizce değiştiriyor (testler yok); fonksiyon fast-check girdileriyle iki sürümde
+çağrılıp her girdide "sonuç değişti" bulunuyor.
+
 `reviewed` listesi, doğru cevapta olmayan bot satırlarının elle verilmiş etiketleri:
 **U** = doğru API ama bu satır etkilenmiyor (ör. imza "sadece isimle" oldu, çağrı zaten isimle),
 **N** = yanlış eşleşme (ör. `app.config.get()` bir sözlük çağrısı).

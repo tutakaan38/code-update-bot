@@ -640,7 +640,7 @@ def _fix(eco, args) -> int:
 
     # 6. Davranış testleri
     tests_text, tests_file, counts = None, "", Counter()
-    if run.differential is not None:
+    if run.differential is not None and eco.name == "python":  # Node: henüz yok
         tests_text, counts = render_tests(run.differential, args.package, args.old, args.new)
     if tests_text:
         folder = find_tests_directory(project)
@@ -809,7 +809,7 @@ def _print_differential(result, args) -> None:
     for item in result.functions:
         groups.setdefault(item.status, []).append(item)
     for item in groups.get("different", []):
-        kind = "sınıf" if item.kind == "class" else "fonksiyon"
+        kind = {"class": "sınıf", "value": "değer"}.get(item.kind, "fonksiyon")
         if item.kinds:
             print(f"  [FARK] {item.function} ({kind}, {item.file}:{item.line}): "
                   f"{describe_differences(item.inputs, item.kinds)}")

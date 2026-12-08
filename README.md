@@ -106,8 +106,12 @@ bir klasöre kopyalar, kütüphaneyi orada npm / pnpm / yarn ile yükseltir (`--
 projede `@types/<paket>` varsa o da) ve `tsc --noEmit` + `npm test` sonuçlarını eski sürüm,
 düzeltmesiz yeni sürüm ve düzeltmeli yeni sürüm için test bazında karşılaştırır. Test betiği
 doğrudan jest ya da vitest ise JSON raporlayıcı kullanılır; değilse çıktıdan dosya bazında
-(PASS/FAIL, TAP) okunur. Node'da doğrulama döngüsü (onarım denemeleri), test kapsamı ve
-diferansiyel test henüz yok.
+(PASS/FAIL, TAP) okunur. `--difftest` (fix'te varsayılan) kullanımları içeren, dışa açık (export) ve saf görünen
+fonksiyonları ve sabit değerleri bulur; parametre tiplerinden fast-check ile girdiler üretir
+ve projenin iki kopyasında (eski node_modules + orijinal kod, yeni node_modules + düzeltme)
+aynı girdilerle çağırıp sonuçları karşılaştırır. Kaynak dosyalar esbuild ile paketlenir; npm
+paketleri paketin dışında kalır ve her kopyanın kendi node_modules'undan yüklenir. Node'da
+doğrulama döngüsü (onarım denemeleri), test kapsamı ve davranış testi üretimi henüz yok.
 
 `analyze` üç aşamada çalışır:
 

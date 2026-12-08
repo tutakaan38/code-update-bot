@@ -13,6 +13,8 @@
   },
   "include": [
     "analyze.ts",
-    "codemod.ts"
+    "codemod.ts",
+    "difftest.ts",
+    "difftest-harness.ts"
   ]
 }

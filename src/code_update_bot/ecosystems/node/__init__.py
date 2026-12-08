@@ -9,6 +9,7 @@ from ...interfaces import Ecosystem
 from .api_diff import NodeApiDiffer
 from .codemod import NodeCodemodGenerator
 from .detector import NodeDetector
+from .difftest import NodeDifferentialTester
 from .impact import NodeImpactAnalyzer
 from .verifier import NodeVerifier
 
@@ -19,4 +20,5 @@ NODE = Ecosystem(
     analyzer=NodeImpactAnalyzer(),
     codemods=NodeCodemodGenerator(),
     verifier=NodeVerifier(),
+    difftester=NodeDifferentialTester(),
 )
