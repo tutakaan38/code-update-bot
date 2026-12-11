@@ -63,8 +63,12 @@ def _cell(text) -> str:
     return " ".join(str(text).split()).replace("|", "\\|")
 
 
-def _code(text) -> str:
+def _code(text, table: bool = False) -> str:
+    """Satır içi kod. table=True: Markdown tablosu hücresinde; '|' kaçışlanır (TypeScript
+    hatalarındaki `string | null` tabloyu sütunlara bölüyordu)."""
     text = " ".join(str(text).split())
+    if table:
+        text = text.replace("|", "\\|")
     return f"`{text}`" if "`" not in text else f"``{text}``"
 
 
@@ -445,7 +449,7 @@ def to_markdown(report: RiskReport, data: dict | None = None) -> str:
             state = {"ready": "hazır", "manual": "elle düzeltilmeli", "needs_llm": "LLM gerekli",
                      "failed": "başarısız"}.get(unit.get("status"), unit.get("status", ""))
             text = unit.get("explanation") or unit.get("error") or ""
-            lines.append(f"| {_code(unit.get('symbol', ''))} | {method} | {state} | "
+            lines.append(f"| {_code(unit.get('symbol', ''), table=True)} | {method} | {state} | "
                          f"{unit.get('applied', 0)}/{unit.get('usages', 0)} | "
                          f"{_cell(text[:160])} |")
         lines.append("")

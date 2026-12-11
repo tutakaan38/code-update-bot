@@ -7,6 +7,7 @@ araçlarıyla uygular. Çekirdek kod sadece bu arayüzleri tanır.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -152,3 +153,6 @@ class Ecosystem:
     codemods: CodemodGenerator
     verifier: Verifier
     difftester: DifferentialTester | None = None
+    # Kilit dosyasını yeni bağımlılık satırına göre günceller (PR için):
+    # (proje klasörü, paket, sürüm) -> (değişen dosyalar, not). Yoksa PR'da elle yapılacak iş.
+    lockfile: Callable[[Path, str, str], tuple[list[Path], str]] | None = None

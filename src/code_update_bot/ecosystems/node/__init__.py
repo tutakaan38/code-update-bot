@@ -11,6 +11,7 @@ from .codemod import NodeCodemodGenerator
 from .detector import NodeDetector
 from .difftest import NodeDifferentialTester
 from .impact import NodeImpactAnalyzer
+from .lockfile import update_lockfile
 from .verifier import NodeVerifier
 
 NODE = Ecosystem(
@@ -21,4 +22,5 @@ NODE = Ecosystem(
     codemods=NodeCodemodGenerator(),
     verifier=NodeVerifier(),
     difftester=NodeDifferentialTester(),
+    lockfile=update_lockfile,
 )

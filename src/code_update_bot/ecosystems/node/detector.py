@@ -423,41 +423,69 @@ def new_spec(declared: str, version: str) -> str | None:
     return f"^{version}"
 
 
+STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
+
+
+def _json_strings(text: str):
+    """package.json'daki dizeler: (başlangıç, bitiş, değer, yol). Yol, dizenin bulunduğu
+    nesnelerin anahtarları; anahtar dizelerinin yolu None. Biçime (tek satır, girinti, satır
+    sonları) bağlı değildir: eskiden satır satır okunuyordu ve tek satırlık package.json'da
+    (JSON.stringify çıktısı) sürüm güncellenmiyordu."""
+    path: list[str | None] = []  # her açık kabın o anki anahtarı (dizi: None)
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == '"':
+            match = STRING_RE.match(text, index)
+            if match is None:
+                return
+            value = json.loads(match.group(0))
+            after = text[match.end():].lstrip()
+            if after.startswith(":") and path and path[-1] != "[":
+                path[-1] = value  # nesne anahtarı
+                yield match.start(), match.end(), value, None
+            else:
+                yield match.start(), match.end(), value, [p for p in path]
+            index = match.end()
+            continue
+        if char == "{":
+            path.append("")
+        elif char == "[":
+            path.append("[")
+        elif char in "}]" and path:
+            path.pop()
+        index += 1
+
+
 def update_package_json(text: str, package: str, version: str,
                         sections: tuple[str, ...] = SECTIONS) -> tuple[str, list[str]]:
     """package.json metninde paketin aralığını değiştirir; biçim (girinti, sıra, satır
     sonları) korunur. (yeni metin, "satır: eski -> yeni" listesi)"""
-    lines = text.splitlines(keepends=True)
+    edits: list[tuple[int, int, str]] = []
     changes: list[str] = []
-    section = None
-    depth = 0
-    key = re.compile(r'^(\s*)"(?P<key>(?:[^"\\]|\\.)+)"\s*:\s*(?P<rest>.*)$')
-    for number, line in enumerate(lines):
-        match = key.match(line)
-        if match and depth == 1 and match.group("key") in sections \
-                and match.group("rest").startswith("{"):
-            section = match.group("key")
-        elif match and section and depth == 2:
-            value = re.match(r'"((?:[^"\\]|\\.)*)"', match.group("rest"))
-            alias = bool(value) and value.group(1).startswith(f"npm:{package}@")
-            if value and (match.group("key") == package or alias):
-                old = value.group(1)
-                prefix = "npm:" + package + "@" if alias else ""
-                spec = old[len(prefix):] if prefix else old
-                replacement = new_spec(spec, version)
-                if replacement is not None:
-                    start = line.index('"' + old + '"', match.start("rest"))
-                    lines[number] = (line[:start] + '"' + prefix + replacement + '"'
-                                     + line[start + len(old) + 2:])
-                    changes.append(f"package.json:{number + 1}: {old} -> "
-                                   f"{prefix}{replacement} ({section})")
-        depth += line.count("{") - line.count("}")
-        if depth <= 1:
-            section = None
-    return "".join(lines), changes
+    for start, end, old, path in _json_strings(text):
+        if path is None or len(path) != 2 or path[0] not in sections:
+            continue
+        alias = old.startswith(f"npm:{package}@")
+        if path[1] != package and not alias:
+            continue
+        prefix = "npm:" + package + "@" if alias else ""
+        spec = old[len(prefix):] if prefix else old
+        replacement = new_spec(spec, version)
+        if replacement is None:
+            continue
+        edits.append((start, end, json.dumps(prefix + replacement)))
+        changes.append(f"package.json:{text.count(chr(10), 0, start) + 1}: {old} -> "
+                       f"{prefix}{replacement} ({path[0]})")
+    for start, end, value in reversed(edits):
+        text = text[:start] + value + text[end:]
+    return text, changes
 
 
-def update_declarations(project: Path, package: str, version: str) -> DependencyUpdate:
+def update_declarations(project: Path, package: str, version: str,
+                        fetch: Callable[[str], RegistryInfo] | None = None) -> DependencyUpdate:
+    """Paketin aralığı + projede tanımlıysa @types paketinin aralığı (fetch verilirse
+    registry'den yeni sürüme denk gelen @types sürümü seçilir; yoksa elle notu)."""
     update = DependencyUpdate(package, version)
     path = project / "package.json"
     if not path.is_file():
@@ -478,8 +506,22 @@ def update_declarations(project: Path, package: str, version: str) -> Dependency
     types = f"@types/{package.lstrip('@').replace('/', '__')}"
     data = json.loads(new_text)
     if any(types in (data.get(s) or {}) for s in SECTIONS):
-        update.manual.append(f"{types} de yeni major sürüme göre yükseltilmeli "
-                             f"(tipler ayrı pakette)")
+        from .api_diff import pick_types_version  # api_diff bu modülü içe aktarır
+
+        chosen = None
+        if fetch is not None:
+            try:
+                chosen = pick_types_version(fetch(types).versions, version)
+            except OSError:
+                chosen = None
+        typed_text, typed = update_package_json(new_text, types, chosen) if chosen \
+            else (new_text, [])
+        if typed:
+            update.files["package.json"] = typed_text
+            update.changes = changes + typed
+        elif chosen is None:
+            update.manual.append(f"{types} de yeni major sürüme göre yükseltilmeli "
+                                 f"(tipler ayrı pakette)")
     return update
 
 
@@ -501,7 +543,7 @@ class NodeDetector(DependencyDetector):
 
     def update_declarations(self, project: Path, package: str,
                             version: str) -> DependencyUpdate:
-        return update_declarations(project, package, version)
+        return update_declarations(project, package, version, self._fetch)
 
     def latest_version(self, package: str) -> str:
         try:

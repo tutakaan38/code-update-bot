@@ -17,6 +17,8 @@
     code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --no-llm      # sadece hazır şablonlar
     code-update-bot fix ./proje --package pydantic                       # uçtan uca
     code-update-bot fix ./proje --package pydantic --to 2.5.3 --apply    # dosyalara yaz
+    code-update-bot fix ./proje --package pydantic --pr                  # dal + GitHub PR
+    code-update-bot auto ./proje --pr                                    # bütün major'lar (CI)
 """
 
 import argparse
@@ -33,6 +35,7 @@ from .core.cache import ENV_VAR, cache_root
 from .core.changelog import analyze_documents, chunk_text, merge
 from .core.llm import client_from_settings
 from .core.notes import DEFAULT_MAX_CHARS, collect_notes
+from .core.pr import PullRequestError, PullRequestPlan, decide_draft, open_pull_request
 from .core.risk_report import describe_differences
 from .core.risk_report import load as load_result
 from .core.risk_report import render as render_report
@@ -40,7 +43,6 @@ from .ecosystems import ECOSYSTEMS
 from .ecosystems.python.codemod import unified_diff
 from .ecosystems.python.coverage_map import default_python
 from .ecosystems.python.environment import version_mismatch
-from .ecosystems.python.repair import collect_problems
 from .ecosystems.python.testgen import (
     find_tests_directory,
     generated_tests_name,
@@ -217,6 +219,31 @@ def _build_parser() -> argparse.ArgumentParser:
                    help="bağımlılık dosyasındaki sürüm aralığını değiştirme")
     p.add_argument("--keep", action="store_true", help="izole kopyaları silme")
     p.add_argument("--json", action="store_true", help="sonucu JSON olarak ekrana yaz")
+    _add_pr_options(p)
+    add_ecosystem(p)
+
+    p = sub.add_parser(
+        "auto", help="Güncel olmayan (major) bütün bağımlılıklar için fix (+ --pr); CI için",
+        description="detect + her major güncelleme için fix. GitHub Action'ın haftalık "
+                    "çalıştırdığı komut. Proje kodu çalışır: sadece güvenilen projelerde.")
+    p.add_argument("project", type=Path)
+    p.add_argument("--only", nargs="+", metavar="PAKET", help="sadece bu paketler")
+    p.add_argument("--skip", nargs="+", metavar="PAKET", default=[], help="bu paketleri atla")
+    p.add_argument("--include-minor", action="store_true",
+                   help="major olmayan güncellemeleri de dene (varsayılan: sadece major)")
+    p.add_argument("--max", type=int, default=5, metavar="N",
+                   help="bir çalıştırmada en fazla N paket (varsayılan 5)")
+    p.add_argument("--output-root", type=Path, metavar="KLASÖR",
+                   help="paket başına çıktı klasörlerinin yeri (varsayılan: .)")
+    p.add_argument("--python", type=Path,
+                   help="projenin sanal ortamındaki python (varsayılan: proje/.venv)")
+    p.add_argument("--llm", choices=["anthropic", "ollama"])
+    p.add_argument("--model")
+    p.add_argument("--no-llm", action="store_true")
+    p.add_argument("--max-attempts", type=int, default=3, metavar="N")
+    p.add_argument("--no-difftest", action="store_true")
+    p.add_argument("--test-args", default="", metavar="ARGÜMANLAR")
+    _add_pr_options(p)
     add_ecosystem(p)
 
     p = sub.add_parser("report", help="Kaydedilmiş 'codemod --json' sonucundan risk raporu")
@@ -226,6 +253,25 @@ def _build_parser() -> argparse.ArgumentParser:
     add_ecosystem(p)
 
     return parser
+
+
+def _add_pr_options(p: argparse.ArgumentParser) -> None:
+    group = p.add_argument_group("pull request (GitHub)")
+    group.add_argument("--pr", action="store_true",
+                       help="düzeltmeyi code-update-bot/<paket>-<sürüm> dalına commit edip "
+                            "GitHub'da PR aç (token: GITHUB_TOKEN ya da GH_TOKEN). Çalışma "
+                            "ağacına dokunulmaz; aynı daldan açık PR varsa güncellenir")
+    group.add_argument("--repo", metavar="SAHİP/AD",
+                       help="GitHub deposu (varsayılan: origin adresinden)")
+    group.add_argument("--base", metavar="DAL",
+                       help="PR'ın hedef dalı (varsayılan: deponun varsayılan dalı)")
+    group.add_argument("--remote", default="origin", help="dalın gönderileceği uzak depo")
+    group.add_argument("--draft", choices=["auto", "always", "never"], default="auto",
+                       help="draft PR: auto = yüksek risk ya da doğrulanamayan düzeltme "
+                            "(varsayılan)")
+    group.add_argument("--no-lock", action="store_true",
+                       help="kilit dosyasını (package-lock.json, pnpm-lock.yaml, uv.lock) "
+                            "PR'da güncelleme")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -266,12 +312,14 @@ def main(argv: list[str] | None = None) -> int:
             return _codemod(eco, args)
         elif args.command == "fix":
             return _fix(eco, args)
+        elif args.command == "auto":
+            return _auto(eco, args)
         elif args.command == "report":
             return _report(args)
     except NotImplementedError as e:
         print(f"Bu komut henüz hazır değil ({e}).")
         return 2
-    except (FileNotFoundError, RuntimeError) as e:
+    except (FileNotFoundError, RuntimeError) as e:  # PullRequestError da RuntimeError
         print(e)
         return 1
 
@@ -432,7 +480,7 @@ def _pipeline(eco, args, project: Path, usages: list[Usage]) -> Run:
                 generator.snapshot() if hasattr(generator, "snapshot") else None)
         while (not verification.success and len(attempts) < args.max_attempts
                and hasattr(generator, "repair") and verification.after is not None):
-            problems = collect_problems(verification)
+            problems = generator.collect_problems(verification)
             if not problems:
                 break
             number = len(attempts) + 1
@@ -686,6 +734,42 @@ def _fix(eco, args) -> int:
     report, markdown = render_report(data)
     data["risk"] = {"level": report.level.value, "reasons": report.reasons,
                     "actions": report.actions}
+    pull, pr_problem = None, ""
+    if getattr(args, "pr", False):
+        pr_files = dict(run.files)
+        if tests_file:
+            existing = project / tests_file
+            pr_files[tests_file] = (existing.read_text(encoding="utf-8")
+                                    if existing.exists() else "", tests_text)
+        verified = None if run.verification is None else run.verification.success
+        def report_for(updated_locks: list[str]) -> str:
+            """Kilit dosyası PR'da güncellendiyse onun 'elle güncellenmeli' maddesi düşer."""
+            nonlocal report, markdown
+            manual = (data.get("dependencies") or {}).get("manual") or []
+            kept = [m for m in manual if not any(m.startswith(f"{name} ")
+                                                 for name in updated_locks)]
+            if kept != manual:
+                data["dependencies"]["manual"] = kept
+                report, markdown = render_report(data)
+                data["risk"] = {"level": report.level.value, "reasons": report.reasons,
+                                "actions": report.actions}
+            return markdown
+
+        plan = PullRequestPlan(
+            args.package, args.old, args.new, pr_files, report_for, report.level.value, verified,
+            draft=decide_draft(report.level.value, verified, args.draft),
+            labels=["dependencies", "code-update-bot", f"risk: {report.level.value}"],
+            lock=None if args.no_lock or eco.lockfile is None else
+            (lambda folder: eco.lockfile(folder, args.package, args.new)))
+        try:
+            pull = open_pull_request(project, plan, repo=args.repo, base=args.base,
+                                     remote=args.remote, force=args.force, log=_log)
+            data["pull_request"] = {"url": pull.url, "number": pull.number,
+                                    "created": pull.created, "draft": pull.draft,
+                                    "branch": pull.branch, "commit": pull.commit}
+        except PullRequestError as e:
+            pr_problem = str(e)
+            data["pull_request"] = {"error": pr_problem}
     (out / "rapor.md").write_text(markdown, encoding="utf-8")
     (out / "sonuc.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
                                     encoding="utf-8")
@@ -698,7 +782,89 @@ def _fix(eco, args) -> int:
         return 0 if success else 1
     _print_fix_summary(args, project, run, report, out, tests_file, counts, applied,
                        apply_problem)
+    if pull is not None:
+        state = "açıldı" if pull.created else "güncellendi"
+        print(f"PR {state}{' (draft)' if pull.draft else ''}: {pull.url}  (dal {pull.branch})")
+        for note in pull.notes:
+            print(f"  Not: {note}")
+    elif pr_problem:
+        print(f"PR açılamadı: {pr_problem}")
+        return 1
     return 0 if success else 1
+
+
+def _auto(eco, args) -> int:
+    """Güncel olmayan major bağımlılıklar için sırayla fix (GitHub Action'ın komutu).
+    Bir paketin hatası diğerlerini durdurmaz. Çıkış: --pr ile her paket için PR açıldıysa
+    (ya da yapılacak iş yoksa) 0; --pr olmadan her düzeltme doğrulandıysa 0."""
+    project = args.project.resolve()
+    deps = eco.detector.find_outdated(project)
+    chosen = [d for d in deps if (args.include_minor or d.is_major)
+              and (not args.only or d.package in args.only) and d.package not in args.skip]
+    if not chosen:
+        print("Yükseltilecek (major) bağımlılık yok." if deps else
+              "Güncel olmayan bağımlılık bulunamadı.")
+        return 0
+    if len(chosen) > args.max:
+        _log(f"{len(chosen)} paket var; bu çalıştırmada ilk {args.max} tanesi (--max)")
+        chosen = chosen[:args.max]
+    root = (args.output_root or Path.cwd()).resolve()
+    results: list[tuple[str, str]] = []
+    worst = 0
+    for dep in chosen:
+        _log(f"\n=== {dep.package} {dep.current} -> {dep.latest} ===")
+        argv = ["fix", str(project), "--package", dep.package, "--to", dep.latest,
+                "--ecosystem", eco.name, "--output-dir",
+                str(root / f"duzeltme-{project.name}-{dep.package.replace('/', '_')}-"
+                           f"{dep.latest}"),
+                "--max-attempts", str(args.max_attempts), "--test-args", args.test_args,
+                "--draft", args.draft, "--remote", args.remote]
+        for flag, value in (("--python", args.python), ("--llm", args.llm),
+                            ("--model", args.model), ("--repo", args.repo),
+                            ("--base", args.base)):
+            if value:
+                argv += [flag, str(value)]
+        for flag, on in (("--no-llm", args.no_llm), ("--no-difftest", args.no_difftest),
+                         ("--pr", args.pr), ("--no-lock", args.no_lock)):
+            if on:
+                argv.append(flag)
+        fix_args = _build_parser().parse_args(argv)
+        try:
+            python = _python_for(fix_args, project)
+            installed = eco.detector.installed_version(python, project, dep.package)
+        except (NotImplementedError, FileNotFoundError, RuntimeError):
+            installed = None
+        # Kurulu sürüm bulunamazsa (CI'da node_modules yok) bağımlılık dosyasındaki sürüm
+        fix_args.old = installed or dep.current
+        try:
+            code = _fix(eco, fix_args)
+        except (FileNotFoundError, RuntimeError) as e:  # bir paketin hatası diğerini durdurmasın
+            print(f"{dep.package}: {e}")
+            code = 1
+        status = {0: "tamam"}.get(code, "doğrulanamadı")
+        pull = _saved_pull_request(fix_args.output_dir)
+        if args.pr and pull.get("url"):
+            # PR açıldıysa iş tamam: doğrulanamayan düzeltme draft PR'da incelenir. CI'ın her
+            # hafta kırmızı olmasın diye bu bir hata sayılmaz.
+            status, code = ("PR " + ("(draft) " if pull.get("draft") else "") + pull["url"]), 0
+        elif args.pr and pull.get("error"):
+            status, code = f"PR açılamadı: {pull['error'][:150]}", 1
+        elif code and not fix_args.output_dir.joinpath("sonuc.json").exists():
+            status = "hata"
+        results.append((dep.package, status))
+        worst = max(worst, code)
+    print("\nÖzet:")
+    for package, status in results:
+        print(f"  {package}: {status}")
+    return worst
+
+
+def _saved_pull_request(folder: Path) -> dict:
+    try:
+        data = json.loads((folder / "sonuc.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data.get("pull_request") or {}
 
 
 def _not_newer(old: str, new: str) -> bool:

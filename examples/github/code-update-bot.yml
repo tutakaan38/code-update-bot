@@ -1,0 +1,69 @@
+# Code Update Bot: haftalık bağımlılık güncellemesi (örnek iş akışı)
+#
+# Kurulum:
+#  1. Bu dosyayı projenizde .github/workflows/code-update-bot.yml olarak kaydedin.
+#  2. Settings -> Secrets and variables -> Actions -> New repository secret:
+#       ANTHROPIC_API_KEY = <anahtarınız>   (iş akışına ya da koda asla yazmayın)
+#  3. Settings -> Actions -> General -> Workflow permissions:
+#       "Allow GitHub Actions to create and approve pull requests" işaretli olmalı.
+#  4. "uses:" satırındaki KULLANICI_ADI'nı botun bulunduğu GitHub hesabıyla değiştirin.
+#
+# Not: github.token ile açılan PR'larda projenin kendi CI'ı tetiklenmez (GitHub kuralı).
+# Bot PR'larında da testlerin çalışmasını istiyorsanız bir GitHub App token'ı ya da ince ayarlı
+# kişisel token'ı secret olarak verin: github-token: ${{ secrets.CODE_UPDATE_BOT_TOKEN }}
+
+name: Code Update Bot
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"  # her pazartesi 05:17 UTC (08:17 Türkiye)
+  workflow_dispatch:       # Actions sekmesinden elle çalıştırma
+    inputs:
+      packages:
+        description: Sadece bu paketler (boşlukla ayrılmış; boşsa bütün major güncellemeler)
+        required: false
+        default: ""
+
+permissions:
+  contents: write        # bot dalını göndermek için
+  pull-requests: write   # PR açmak / güncellemek için
+
+concurrency:
+  group: code-update-bot
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- Projenin kurulumu: bot testleri ve tip denetimini bu ortamda çalıştırır ---------
+      # Node.js projesi:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      # Python projesi ise yukarıdaki iki adım yerine (bot proje/.venv'i kullanır):
+      # - uses: astral-sh/setup-uv@v6
+      # - run: uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt pytest
+
+      # --- Bot ---------------------------------------------------------------------------
+      - uses: KULLANICI_ADI/code-update-bot@v1
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          packages: ${{ github.event.inputs.packages }}
+          max-prs: "3"
+          # draft: auto          # yüksek riskte / doğrulanamayınca draft PR (varsayılan)
+          # project: backend     # proje alt klasördeyse
+
+      # Raporlar (rapor.md, sonuc.json, duzeltme.patch) iş akışının çıktısı olarak da saklanır
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code-update-bot-raporlari
+          path: ${{ runner.temp }}/code-update-bot
+          if-no-files-found: ignore

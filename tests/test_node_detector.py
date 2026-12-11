@@ -284,6 +284,35 @@ def test_bagimlilik_guncellemesi_ve_elle_yapilacaklar(tmp_path):
         "@types/express de yeni major sürüme göre yükseltilmeli (tipler ayrı pakette)"]
 
 
+def test_types_surumu_otomatik_yazilir(tmp_path):
+    proje(tmp_path, {"dependencies": {"express": "^4.18.2"},
+                     "devDependencies": {"@types/express": "^4.17.21"}})
+    istenen = []
+
+    def fetch(name):
+        istenen.append(name)
+        return RegistryInfo(("4.17.21", "5.0.0", "5.0.3"), "5.0.3")
+
+    guncelleme = update_declarations(tmp_path, "express", "5.0.1", fetch)
+    data = json.loads(guncelleme.files["package.json"])
+    assert data["devDependencies"]["@types/express"] == "^5.0.3"
+    assert istenen == ["@types/express"] and guncelleme.manual == []
+    assert guncelleme.changes[-1].endswith("^4.17.21 -> ^5.0.3 (devDependencies)")
+
+    def ulasilamaz(name):
+        raise OSError("ağ yok")
+
+    guncelleme = update_declarations(tmp_path, "express", "5.0.1", ulasilamaz)
+    assert "@types/express de yeni major" in guncelleme.manual[-1]
+
+
+def test_tek_satirlik_package_json(tmp_path):
+    metin = '{"name":"d","dependencies":{"marked":"4.3.0"},"k":[{"marked":"1"}]}'
+    yeni, degisiklikler = update_package_json(metin, "marked", "15.0.12")
+    assert yeni == '{"name":"d","dependencies":{"marked":"15.0.12"},"k":[{"marked":"1"}]}'
+    assert degisiklikler == ["package.json:1: 4.3.0 -> 15.0.12 (dependencies)"]
+
+
 # --- ekosistem seçimi ----------------------------------------------------------------------------
 
 

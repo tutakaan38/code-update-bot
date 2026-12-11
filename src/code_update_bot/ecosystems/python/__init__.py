@@ -6,6 +6,7 @@ from .codemod import PythonCodemodGenerator
 from .detector import PythonDetector
 from .difftest import PythonDifferentialTester
 from .impact import PythonImpactAnalyzer
+from .lockfile import update_lockfile
 from .verifier import PythonVerifier
 
 PYTHON = Ecosystem(
@@ -16,4 +17,5 @@ PYTHON = Ecosystem(
     codemods=PythonCodemodGenerator(),
     verifier=PythonVerifier(),
     difftester=PythonDifferentialTester(),
+    lockfile=update_lockfile,
 )

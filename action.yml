@@ -1,0 +1,110 @@
+# Code Update Bot - GitHub Action
+#
+# Güncel olmayan (major) bağımlılıkları bulur; her biri için kodu düzeltir, projenin testleri ve
+# tip denetleyicisiyle doğrular ve bir PR açar (yüksek riskte draft). Örnek iş akışı:
+# examples/github/code-update-bot.yml
+#
+# Güvenlik:
+#  - Bot projenin testlerini ÇALIŞTIRIR: sadece kendi deponuzda, zamanlanmış (schedule) ya da elle
+#    (workflow_dispatch) tetiklenen iş akışlarında kullanın; fork'lardan gelen pull_request
+#    olaylarında kullanmayın.
+#  - API anahtarı bir secret'tan gelmeli (secrets.ANTHROPIC_API_KEY); asla iş akışına yazmayın.
+#  - İndirilen paketlerin kurulum betikleri çalışmaz (--ignore-scripts).
+
+name: Code Update Bot
+description: Kırıcı bağımlılık güncellemelerinde kodu düzeltir, doğrular ve risk raporuyla PR açar.
+author: Kaan Tutak
+branding:
+  icon: git-pull-request
+  color: blue
+
+inputs:
+  project:
+    description: Proje klasörü (deponun köküne göre)
+    default: "."
+  packages:
+    description: Sadece bu paketler (boşlukla ayrılmış). Boşsa bütün major güncellemeler.
+    default: ""
+  skip:
+    description: Atlanacak paketler (boşlukla ayrılmış)
+    default: ""
+  max-prs:
+    description: Bir çalıştırmada en fazla kaç paket
+    default: "5"
+  draft:
+    description: "Draft PR: auto (yüksek risk / doğrulanamayan), always, never"
+    default: auto
+  llm:
+    description: "LLM sağlayıcısı: anthropic ya da ollama"
+    default: anthropic
+  model:
+    description: Model adı (boşsa botun varsayılanı)
+    default: ""
+  anthropic-api-key:
+    description: Anthropic API anahtarı (secrets.ANTHROPIC_API_KEY). Boşsa LLM'siz çalışır.
+    default: ""
+  github-token:
+    description: >
+      PR açmak için token. Varsayılan github.token (iş akışında contents: write ve
+      pull-requests: write izni gerekir). Bot PR'larında CI'ın çalışması isteniyorsa bir
+      GitHub App token'ı ya da ince ayarlı kişisel token verin.
+    default: ${{ github.token }}
+  python-version:
+    description: Botun çalışacağı Python sürümü
+    default: "3.12"
+  node-version:
+    description: Botun Node analizcisi için Node.js sürümü (22+)
+    default: "22"
+  extra-args:
+    description: auto komutuna eklenecek argümanlar (ör. --no-difftest --test-args=-x)
+    default: ""
+
+outputs:
+  results-dir:
+    description: Paket başına rapor.md, sonuc.json ve duzeltme.patch klasörlerinin yeri
+    value: ${{ steps.run.outputs.results-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+    - name: Code Update Bot
+      id: run
+      shell: bash
+      # Girdiler betiğe doğrudan yazılmaz, ortam değişkeniyle gelir (komut enjeksiyonuna karşı)
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        CUB_PROJECT: ${{ inputs.project }}
+        CUB_PACKAGES: ${{ inputs.packages }}
+        CUB_SKIP: ${{ inputs.skip }}
+        CUB_MAX: ${{ inputs.max-prs }}
+        CUB_DRAFT: ${{ inputs.draft }}
+        CUB_LLM: ${{ inputs.llm }}
+        CUB_MODEL: ${{ inputs.model }}
+        CUB_EXTRA: ${{ inputs.extra-args }}
+        CUB_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        out="${RUNNER_TEMP}/code-update-bot"
+        mkdir -p "$out"
+        echo "results-dir=$out" >> "$GITHUB_OUTPUT"
+        args=(auto "$CUB_PROJECT" --pr --max "$CUB_MAX" --draft "$CUB_DRAFT"
+              --output-root "$out" --llm "$CUB_LLM")
+        if [ -n "$CUB_PACKAGES" ]; then read -ra list <<< "$CUB_PACKAGES"; args+=(--only "${list[@]}"); fi
+        if [ -n "$CUB_SKIP" ]; then read -ra list <<< "$CUB_SKIP"; args+=(--skip "${list[@]}"); fi
+        if [ -n "$CUB_MODEL" ]; then args+=(--model "$CUB_MODEL"); fi
+        if [ "$CUB_LLM" = "anthropic" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+          echo "::warning::anthropic-api-key verilmedi: sadece hazır şablonlar kullanılacak (--no-llm)"
+          args+=(--no-llm)
+        fi
+        # Boşlukla bölünür, tırnak yorumlanmaz (eval yok): --test-args=-x gibi yazın
+        if [ -n "$CUB_EXTRA" ]; then read -ra extra <<< "$CUB_EXTRA"; args+=("${extra[@]}"); fi
+        uvx --from "$CUB_ACTION_PATH" code-update-bot "${args[@]}"

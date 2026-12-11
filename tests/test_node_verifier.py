@@ -262,3 +262,19 @@ def test_uctan_uca_dogrulama(tmp_path, monkeypatch):
     broken = NodeVerifier().verify(project, {"src/app.js": "export const say = () => 'x';\n"},
                                    python=None, package="demo", new_version="2.0.0")
     assert not broken.success and broken.still_failing
+
+
+def test_paketi_import_eden_dosyalar(tmp_path):
+    from code_update_bot.ecosystems.node.verifier import importing_files
+
+    files = {
+        "src/a.ts": 'import { OpenAIApi } from "openai";\n',
+        "src/b.js": "const x = require('openai/resources');\n",
+        "src/c.ts": 'import type { X } from "openai-edge";\nimport "./openai";\n',
+        "src/d.mts": 'const m = await import("openai");\n',
+        "node_modules/z/i.js": 'require("openai")\n',
+    }
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    assert importing_files(tmp_path, "openai") == ["src/a.ts", "src/b.js", "src/d.mts"]

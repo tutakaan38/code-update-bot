@@ -41,6 +41,7 @@ from ...models import Change, ChangeKind, Fix, Usage
 from ..python.codemod import (
     CHALLENGE_TEMPLATE,
     SCHEMA,
+    RepairLoop,
     UnitResult,
     _LazyLLM,
     remap_positions,
@@ -49,6 +50,7 @@ from ..python.codemod import (
 )
 from .api_diff import _require, analyzer_script, node_environment
 from .known import rename_for, rule_for
+from .repair import collect_problems, is_test_file, source_files
 
 PROMPT_VERSION = 1
 TEMPLATE_VERSION = 1
@@ -120,9 +122,27 @@ function transform(file, ctx) {{
   }}
 }}
 
-Return can_fix, code (complete JavaScript source, no markdown fences) and explanation (one or \
-two sentences in TURKISH: what the codemod does, or why it cannot be fixed automatically).\
+{rules}Return can_fix, code (complete JavaScript source, no markdown fences) and explanation (one \
+or two sentences in TURKISH: what the codemod does, or why it cannot be fixed automatically).\
 {feedback}"""
+
+# Doğrulama döngüsünden (tsc / testler) doğan birimlerin kuralları
+VERIFY_RULES = """This change was found by verifying the upgraded project (TypeScript compiler \
+and tests), not by the API diff:
+- The target position is the FIRST TOKEN of the failing line, not a specific node: select nodes \
+with ctx.onTargetLine(node) or ctx.containsTarget(node). The error may be caused by an earlier \
+codemod's rewrite of that line: the examples show the ORIGINAL code, the error report shows the \
+code after the earlier codemods. Your codemod runs AFTER them, on their output.
+- The same problem probably exists elsewhere: also return search_pattern, a JavaScript-compatible \
+regular expression (Python re syntax) that matches every source line needing this fix. Your \
+codemod is then also applied to those lines, so it must leave lines that do not need the fix \
+unchanged.
+- NEVER change test files (*.test.ts, *.spec.js, __tests__/, test/): fix the project code the \
+test exercises. Lines in test files are shown only as context.
+- Prefer the smallest type-correct change (for example `content as string`, `?? ""`, a renamed \
+option) over a redesign.
+
+"""
 
 FEEDBACK_TEMPLATE = """
 
@@ -392,6 +412,7 @@ def build_prompt(change: Change, examples: str, feedback: str = "") -> str:
         replacement=f"`{change.new_symbol}`" if change.new_symbol else "not stated",
         description=" ".join(change.description.split())[:600] or "-",
         examples=examples, feedback=feedback,
+        rules=VERIFY_RULES if change.source == "verify" else "",
     )
 
 
@@ -400,7 +421,38 @@ def build_prompt(change: Change, examples: str, feedback: str = "") -> str:
 # --------------------------------------------------------------------------------------
 
 
-class NodeCodemodGenerator(CodemodGenerator):
+def editable_usages(unit: Unit) -> list[Usage]:
+    """Doğrulama döngüsünün birimleri test dosyalarına dokunamaz (python/codemod.py ile aynı)."""
+    if unit.change.source != "verify":
+        return unit.usages
+    return [u for u in unit.usages if not is_test_file(u.file)]
+
+
+def load_current(store: CodemodStore, change: Change) -> StoredCodemod | None:
+    """Önbellekten okur; eski istemle üretilmiş LLM cevapları yok sayılır (elle düzenlenenler
+    origin='user' olur ve korunur)."""
+    stored = store.load(change, "llm")
+    if stored is not None and stored.origin == "llm" and \
+            f"istem v{PROMPT_VERSION}" not in stored.model:
+        return None
+    return stored
+
+
+class NodeCodemodGenerator(RepairLoop, CodemodGenerator):
+    UNIT_CLASS = Unit
+
+    def collect_problems(self, verification) -> list:
+        return collect_problems(verification)
+
+    def _is_test_file(self, path: str) -> bool:
+        return is_test_file(path)
+
+    def _source_files(self) -> list[Path]:
+        return source_files(self._project)
+
+    def _load_current(self, store: CodemodStore, change: Change) -> StoredCodemod | None:
+        return load_current(store, change)
+
     def __init__(self, cache: Path | None = None, runner=run_codemod):
         self._cache = cache
         self._runner = runner
@@ -419,11 +471,16 @@ class NodeCodemodGenerator(CodemodGenerator):
             check_code(code)
         except UnsafeCodemod as e:
             return str(e)
+        usages = editable_usages(unit)
+        if not usages:
+            return ("Hedef satırların hepsi test dosyalarında ve doğrulama düzeltmeleri testleri "
+                    "değiştiremez. Testin çağırdığı proje kodunu düzelt: search_pattern ile o "
+                    "kod satırlarını hedefle.")
         files = []
-        for file in sorted({u.file for u in unit.usages})[:SELF_TEST_FILES]:
+        for file in sorted({u.file for u in usages})[:SELF_TEST_FILES]:
             text = (project / file).read_text(encoding="utf-8", errors="replace")
             files.append({"path": file, "text": text,
-                          "targets": [[u.line, u.column] for u in unit.usages if u.file == file]})
+                          "targets": [[u.line, u.column] for u in usages if u.file == file]})
         changed = False
         for item, run in zip(files, self._runner(files, code=code, cache=self._cache),
                              strict=False):
@@ -438,13 +495,16 @@ class NodeCodemodGenerator(CodemodGenerator):
         return None if changed else "Kod hedef kullanımlarda hiçbir değişiklik yapmadı."
 
     def _ask_llm(self, unit: Unit, project: Path, client: LLMClient,
-                 store: CodemodStore) -> tuple[StoredCodemod | None, str]:
+                 store: CodemodStore, verification: str = "") -> tuple[StoredCodemod | None, str]:
+        """verification: doğrulama döngüsünden gelen hata (istemin sonuna eklenir)."""
         examples = build_examples(project, unit.usages)
         feedback, error, challenged, tries, code = "", "", False, 0, ""
         model = f"{client.provider}/{client.model} istem v{PROMPT_VERSION}"
         while tries < MAX_ATTEMPTS:
             try:
-                answer = client.extract(SYSTEM_PROMPT, build_prompt(unit.change, examples, feedback),
+                answer = client.extract(SYSTEM_PROMPT,
+                                        build_prompt(unit.change, examples,
+                                                     verification + feedback),
                                         SCHEMA, tool="write_codemod",
                                         description="Return the ts-morph codemod for this change.")
             except LLMError as e:
@@ -467,10 +527,17 @@ class NodeCodemodGenerator(CodemodGenerator):
                 feedback = ("\n\nYour previous answer set can_fix=true but the `code` field was "
                             "EMPTY. Put the complete codemod source in `code`.")
                 continue
+            pattern = str(answer.get("search_pattern", "")) \
+                if unit.change.source == "verify" else ""
+            before = list(unit.usages)
+            if pattern:
+                self._expand(unit, None, pattern)
             error = self._self_test(code, project, unit)
             if error is None:
                 return store.save(unit.change, "llm", origin="llm", can_fix=True,
-                                  explanation=explanation, code=code, model=model), ""
+                                  explanation=explanation, code=code, model=model,
+                                  pattern=pattern), ""
+            unit.usages[:] = before
             feedback = FEEDBACK_TEMPLATE.format(error=error[:1500], code=code)
         return None, f"LLM'in codemod'u {MAX_ATTEMPTS} denemede de çalışmadı: {error}"
 
@@ -483,10 +550,7 @@ class NodeCodemodGenerator(CodemodGenerator):
             result.explanation = f"Hazır şablon: {unit.template}"
             return StoredCodemod("", "template", True, result.explanation,
                                  model=f"{unit.template} v{TEMPLATE_VERSION}"), result
-        stored = None if refresh else store.load(unit.change, "llm")
-        if stored is not None and stored.origin == "llm" and \
-                f"istem v{PROMPT_VERSION}" not in stored.model:
-            stored = None  # eski istemle üretilmiş: yeniden sor
+        stored = None if refresh else load_current(store, unit.change)
         result.cached = stored is not None
         if stored is None:
             client = llm.get()
@@ -517,7 +581,7 @@ class NodeCodemodGenerator(CodemodGenerator):
         pending: dict[int, tuple | None] = {}
         file_of: dict[int, str] = {}
         for unit, _, _ in ready:
-            for usage in unit.usages:
+            for usage in editable_usages(unit):
                 file_of[id(usage)] = usage.file
                 if usage.file not in originals:
                     text = (project / usage.file).read_text(encoding="utf-8", errors="replace")
@@ -529,7 +593,7 @@ class NodeCodemodGenerator(CodemodGenerator):
         for unit, stored, result in ready:
             result.applied, result.conflicts, result.errors = 0, 0, []
             by_file: dict[str, list[tuple[Usage, tuple]]] = defaultdict(list)
-            for usage in unit.usages:
+            for usage in editable_usages(unit):
                 position = pending.get(id(usage))
                 if position is None:
                     result.conflicts += 1
@@ -582,11 +646,16 @@ class NodeCodemodGenerator(CodemodGenerator):
         units, self.skipped = plan_units(usages)
         self.results, self.sources = [], {}
         ready = []
+        self._units = []
         for index, unit in enumerate(units, start=1):
             if progress:
                 progress(index, len(units), unit)
             stored, result = self._codemod_for(unit, project, store, lazy, refresh)
             self.results.append(result)
+            self._units.append((unit, result))
             if stored is not None:
                 ready.append((unit, stored, result))
-        return self._apply(project, ready)
+        # Doğrulama döngüsü için durum (repair)
+        self._project, self._store, self._lazy, self._refresh = project, store, lazy, refresh
+        self._ready = ready
+        return self._finish(self._apply(project, ready))

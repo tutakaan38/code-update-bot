@@ -39,6 +39,38 @@ düzeltme daha önce geçen bir testi bozuyorsa yazılmaz. `--force` bu denetiml
 Doğrulanamayan sonuçta çıkış kodu 1'dir. **Proje kodu çalışır** (testler, diferansiyel test):
 sadece güvendiğiniz projelerde.
 
+### Pull request (GitHub)
+
+```bash
+export GITHUB_TOKEN=...      # ince ayarlı token: Contents + Pull requests yazma izni (repoya koymayın)
+uv run code-update-bot fix ./proje --package openai --to 4.56.0 --pr          # dal + PR
+uv run code-update-bot fix ./proje --package openai --pr --draft always       # her zaman draft
+uv run code-update-bot auto ./proje --pr --max 3     # bütün major güncellemeler (CI'daki komut)
+```
+
+`--pr` düzeltmeyi (bağımlılık satırı, kod ve üretilen testler) `code-update-bot/<paket>-<sürüm>`
+dalına commit edip GitHub'da PR açar; açıklama risk raporudur. Commit HEAD'den açılan geçici bir
+git worktree'de yapılır: **çalışma ağacınıza ve dalınıza dokunulmaz**. Dal bota aittir: bot yeniden
+çalışınca dal üzerine yazılır ve açık PR güncellenir (aynı güncelleme için ikinci PR açılmaz).
+Yüksek riskte ya da doğrulanamayan düzeltmede PR **draft** açılır (`--draft auto|always|never`;
+draft desteklemeyen depolarda normal PR + başlıkta `[DRAFT]`). Etiketler: `dependencies`,
+`code-update-bot`, `risk: <seviye>`. Kilit dosyası da aynı commit'te güncellenir ve **doğrulanan
+sürüme sabitlenir** (`package-lock.json`, `pnpm-lock.yaml`, `uv.lock`; paket kodu çalışmaz,
+`--no-lock` kapatır); yoksa CI'daki `npm ci` "package.json ile kilit dosyası uyumsuz" diye
+kurulumu reddeder. yarn 1 ve poetry için PR açıklamasında elle yapılacak iş olarak kalır. Depo `origin` adresinden okunur (`--repo sahip/ad`,
+`--base dal`, `--remote`); proje bir alt klasör olabilir (monorepo). Güvenlik denetimleri:
+değişecek dosyalarda commit edilmemiş değişiklik ya da HEAD'de push edilmemiş commit varsa PR
+açılmaz (`--force` atlar). Token komut satırına yazılmaz; git'e ortam değişkeniyle geçer.
+
+**GitHub Action:** depodaki `action.yml` bileşik bir Action'dır. Örnek haftalık iş akışı:
+[`examples/github/code-update-bot.yml`](examples/github/code-update-bot.yml) (her pazartesi
+`auto --pr`; API anahtarı `secrets.ANTHROPIC_API_KEY`'den; izinler `contents: write`,
+`pull-requests: write`; raporlar iş akışı çıktısı olarak saklanır). Ayarlarda "Allow GitHub
+Actions to create and approve pull requests" açık olmalı. `github.token` ile açılan PR'larda
+projenin CI'ı tetiklenmez (GitHub kuralı); bunun için bir GitHub App ya da ince ayarlı kişisel
+token verin. Bot projenin testlerini çalıştırır: Action'ı fork'lardan gelen `pull_request`
+olaylarında kullanmayın.
+
 ### Adım adım
 
 ```bash
@@ -110,8 +142,11 @@ doğrudan jest ya da vitest ise JSON raporlayıcı kullanılır; değilse çıkt
 fonksiyonları ve sabit değerleri bulur; parametre tiplerinden fast-check ile girdiler üretir
 ve projenin iki kopyasında (eski node_modules + orijinal kod, yeni node_modules + düzeltme)
 aynı girdilerle çağırıp sonuçları karşılaştırır. Kaynak dosyalar esbuild ile paketlenir; npm
-paketleri paketin dışında kalır ve her kopyanın kendi node_modules'undan yüklenir. Node'da
-doğrulama döngüsü (onarım denemeleri), test kapsamı ve davranış testi üretimi henüz yok.
+paketleri paketin dışında kalır ve her kopyanın kendi node_modules'undan yüklenir. Node'da da
+doğrulama döngüsü var (aşağıda): tsc hataları (`src/a.ts:12: TS2339 ...`) ve jest/vitest yığın
+izleri hatanın satırını verir. Bağımlılık güncellemesi projede `@types/<paket>` varsa onun
+aralığını da npm registry'den seçilen sürümle yazar (express 5.2.1 → `@types/express ^5.0.6`);
+tek satırlık package.json da desteklenir. Node'da test kapsamı ve davranış testi üretimi henüz yok.
 
 `analyze` üç aşamada çalışır:
 
@@ -164,7 +199,8 @@ Kilit dosyaları (`poetry.lock`, `uv.lock`) değiştirilmez, yeniden üretilmele
 **Doğrulama döngüsü:** Doğrulama başarısız olursa hatalar LLM'e geri verilir ve düzeltme yeniden
 doğrulanır (varsayılan en fazla 3 doğrulama, `--max-attempts N`):
 
-- Kırık testlerin traceback'inden hatanın projedeki satırı bulunur ve orijinal satıra eşlenir.
+- Kırık testlerin traceback'inden (Node'da yığın izinden) ya da tip denetleyicisinin hatasından
+  (pyright / tsc) hatanın projedeki satırı bulunur ve orijinal satıra eşlenir.
 - Satırı bir LLM codemod'u değiştirdiyse: aynı codemod hata mesajıyla yeniden istenir.
 - Satırı bir hazır şablon değiştirdiyse ve testleri o bozduysa: şablon düzeltmeden çıkarılır.
 - Satır hiçbir kullanıma ait değilse (etki analizinin kaçırdığı, ör. `Field(const=True)`): hatadan
@@ -220,12 +256,14 @@ src/code_update_bot/
 ├── models.py        ← ortak veri modeli (Change, Usage, Fix, RiskReport)
 ├── interfaces.py    ← dilden bağımsız arayüzler
 ├── cli.py           ← komut satırı
-├── core/            ← iki dilin ortak kısımları: changelog, risk raporu, PR
+├── core/            ← iki dilin ortak kısımları: changelog, risk raporu, pr.py (GitHub PR)
 └── ecosystems/
     ├── python/      ← griffe, LibCST, pyright, pytest
     └── node/        ← npm registry, kilit dosyaları + js/ (TypeScript Compiler API analizcisi)
 tests/
 benchmarks/          ← botun test edileceği gerçek projeler
+action.yml           ← GitHub Action (auto --pr)
+examples/github/     ← örnek haftalık iş akışı
 ```
 
 Sürüm notu analizi için `export ANTHROPIC_API_KEY=...` (Claude) ya da `--llm ollama` (yerel model) gerekir.

@@ -32,3 +32,9 @@ dev = [
 [tool.pytest.ini_options]
 # Sadece botun kendi testleri; benchmarks/repos altındaki projelerin testleri toplanmasın
 testpaths = ["tests"]
+
+[tool.uv.build-backend]
+# Node analizcisinin bağımlılıkları ve derlemesi pakete girmez: ilk çalıştırmada önbellekte
+# kurulur ve derlenir (ecosystems/node/api_diff.py: analyzer_script)
+source-exclude = ["**/node_modules/**", "**/js/dist/**"]
+wheel-exclude = ["**/node_modules/**", "**/js/dist/**"]

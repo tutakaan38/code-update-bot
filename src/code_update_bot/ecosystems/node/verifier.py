@@ -39,6 +39,7 @@ from ...models import TestRun, VerificationResult
 from ..python.verifier import LABELS, apply_changes, classify_tests, copy_project
 from .api_diff import node_environment, pick_types_version, types_package
 from .detector import fetch_registry, find_lock, read_package_json
+from .repair import source_files, stack_frames
 
 TEST_TIMEOUT = 1800
 INSTALL_TIMEOUT = 1200
@@ -243,6 +244,7 @@ def parse_json_report(report: Path, project: Path, run: TestRun) -> bool:
             run.messages[file] = message[:MAX_MESSAGE_CHARS]
             run.error_lines[file] = next((line.strip() for line in message.splitlines()
                                           if line.strip()), "")[:200]
+            run.frames[file] = stack_frames(message, project)
             run.errors += max(1, len(tests))
             continue
         for test in tests:
@@ -258,6 +260,7 @@ def parse_json_report(report: Path, project: Path, run: TestRun) -> bool:
                 run.messages[test_id] = message[:MAX_MESSAGE_CHARS]
                 run.error_lines[test_id] = next((line.strip() for line in message.splitlines()
                                                  if line.strip()), "")[:200]
+                run.frames[test_id] = stack_frames(message, project)
             else:
                 run.outcomes[test_id] = "skipped"
                 run.skipped += 1
@@ -407,6 +410,7 @@ def run_tests(command: list[str], mode: str, cwd: Path, report: Path, label: str
             run.messages["<testler başlatılamadı>"] = "\n".join(detail)[-1200:]
             run.error_lines["<testler başlatılamadı>"] = next(
                 (line for line in reversed(detail) if line.strip()), "")[:200]
+            run.frames["<testler başlatılamadı>"] = stack_frames("\n".join(detail), cwd)
         return run
     parts = [f"{n} {word}" for n, word in ((run.failed, "failed"), (run.errors, "error"),
                                           (run.passed, "passed"), (run.skipped, "skipped")) if n]
@@ -422,12 +426,30 @@ def run_tests(command: list[str], mode: str, cwd: Path, report: Path, label: str
 CHECK_CONFIG = "tsconfig.code-update-bot.json"
 
 
+def importing_files(project: Path, package: str) -> list[str]:
+    """Paketi import eden (ya da require eden) kaynak dosyalar. tsc bunları da denetlemeli:
+    düzeltilemeyen kullanımlar da yeni sürümde kırılır (opencommit'te codemod'suz çalıştırmada
+    tsconfig src/'yi kapsamadığı için doğrulama yanlışlıkla 'DOĞRULANDI' diyordu)."""
+    pattern = re.compile(r"""(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']"""
+                         + re.escape(package) + r"""(?:/[^"']*)?["']""")
+    found = []
+    for path in source_files(project):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if pattern.search(text):
+            found.append(path.relative_to(project).as_posix())
+    return found
+
+
 def typecheck_config(project: Path, root: Path, files: list[str]) -> str | None:
     """tsc'nin kullanacağı ayar dosyası ya da tsc / tsconfig yoksa None.
 
     Bazı projelerin tsconfig.json'u kaynak kodu kapsamıyor (opencommit: sadece
     test/jest-setup.ts). Düzeltilen dosyalar programda yoksa onları da içeren bir ayar dosyası
-    kopyaya yazılır (projeninkinden türer; kullanılmayan değişken uyarıları kapalı)."""
+    kopyaya yazılır (projeninkinden türer; kullanılmayan değişken uyarıları kapalı).
+    files: düzeltilen dosyalar + paketi import eden dosyalar."""
     tsc = find_bin(project, root, "tsc")
     if tsc is None or not (project / "tsconfig.json").exists():
         return None
@@ -523,7 +545,8 @@ class NodeVerifier(Verifier):
                 return result
 
             plan = plan_tests(copy, copy_root, manager, extra, report)
-            config = typecheck_config(copy, copy_root, sorted(changes))
+            config = typecheck_config(copy, copy_root,
+                                      sorted(set(changes) | set(importing_files(copy, package))))
             if plan is None:
                 result.notes.append("package.json'da test betiği yok: sadece tsc ile doğrulandı.")
             reuse = previous is not None and previous.baseline is not None
