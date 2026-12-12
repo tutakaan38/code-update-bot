@@ -1,4 +1,5 @@
-"""PR Creator: düzeltmeyi bir dala commit edip GitHub'da pull request açar.
+"""PR / MR Creator: düzeltmeyi bir dala commit edip GitHub'da pull request, GitLab'da merge
+request açar.
 
 Akış (fix --pr):
   1. DEPO     Proje klasörünün git kökü ve GitHub deposu (origin adresinden ya da --repo).
@@ -18,7 +19,8 @@ Akış (fix --pr):
               (draft desteklenmeyen depolarda normal PR + başlıkta [DRAFT]). Etiketler:
               dependencies, code-update-bot, risk: <seviye> (eklenemezse PR yine açılır).
 
-GitLab MR: Hafta 4 Salı.
+GitLab: aynı akış merge request olarak (GitLabClient; --mr / --forge gitlab). Draft MR başlıktaki
+"Draft:" önekidir; push kimliği oauth2:<token>; API https://<sunucu>/api/v4 (CI'da CI_API_V4_URL).
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ MARKER = "<!-- code-update-bot:{package} -->"
 GIT_TIMEOUT = 300
 
 REMOTE_RE = re.compile(
-    r"^(?:https?://(?:[^@/]+@)?(?P<host1>[^/:]+)(?::\d+)?/|git@(?P<host2>[^:]+):|"
+    r"^(?:https?://(?:[^@/]+@)?(?P<host1>[^/:]+(?::\d+)?)/|git@(?P<host2>[^:]+):|"
     r"ssh://git@(?P<host3>[^/:]+)(?::\d+)?/)(?P<path>[^?#]+?)(?:\.git)?/?$")
 
 
@@ -111,23 +113,27 @@ def decide_draft(risk: str, verified: bool | None, mode: str = "auto") -> bool:
     return risk == "high" or verified is not True
 
 
-def build_body(plan: PullRequestPlan, extra_notes: list[str] | None = None) -> str:
+def build_body(plan: PullRequestPlan, extra_notes: list[str] | None = None,
+               noun: str = "PR") -> str:
+    # Önce rapor: kilit dosyası güncellendiyse risk / draft burada yeniden hesaplanır ve
+    # başlıktaki özet onunla aynı olur
+    report = plan.report_text()
     status = {True: "✅ testler ve tip denetimi geçiyor", False: "❌ doğrulanamadı",
               None: "⚠️ doğrulama yapılmadı"}[plan.verified]
     head = [
         MARKER.format(package=plan.package),
         f"## {plan.package} {plan.old_version} → {plan.new_version}",
         "",
-        ("Bu PR **Code Update Bot** tarafından açıldı: kırıcı değişiklikler API farkıyla "
+        (f"Bu {noun} **Code Update Bot** tarafından açıldı: kırıcı değişiklikler API farkıyla "
         "bulundu, etkilenen kod codemod'larla düzeltildi ve düzeltme projenin testleri ve tip "
         "denetleyicisiyle izole bir kopyada doğrulandı."),
         "",
         f"- **Risk:** {RISK_TEXT.get(plan.risk, plan.risk)}",
         f"- **Doğrulama:** {status}",
-        f"- **Değişen dosya:** {len(plan.files)}",
+        f"- **Değişen dosya:** {len(plan.files) + len(plan.updated_locks)}",
     ]
     if plan.draft:
-        head += ["", ("> Bu PR **draft** olarak açıldı (yüksek risk ya da doğrulanamayan "
+        head += ["", (f"> Bu {noun} **draft** olarak açıldı (yüksek risk ya da doğrulanamayan "
                      "düzeltme): birleştirmeden önce aşağıdaki maddeleri inceleyin.")]
     for note in [*plan.notes, *(extra_notes or [])]:
         head += ["", f"> {note}"]
@@ -135,7 +141,6 @@ def build_body(plan: PullRequestPlan, extra_notes: list[str] | None = None) -> s
     tail = ["", "</details>", "", "---",
             ("_Dal bota aittir: bot yeniden çalıştığında üzerine yazılır. Değişiklik yapmak "
             "isterseniz kendi dalınızda devam edin._")]
-    report = plan.report_text()
     room = MAX_BODY_CHARS - len("\n".join(head + tail)) - 200
     if len(report) > room:
         report = report[:room].rsplit("\n", 1)[0] + \
@@ -149,7 +154,10 @@ def build_body(plan: PullRequestPlan, extra_notes: list[str] | None = None) -> s
 
 
 def parse_remote(url: str) -> tuple[str, str] | None:
-    """'git@github.com:kaan/proje.git' -> ('github.com', 'kaan/proje')."""
+    """'git@github.com:kaan/proje.git' -> ('github.com', 'kaan/proje').
+
+    https adresinde port korunur ('gitlab.sirket.com:8443'): push ve API aynı porttan gider.
+    ssh portu web portu olmadığı için atılır."""
     match = REMOTE_RE.match(url.strip())
     if not match:
         return None
@@ -163,12 +171,14 @@ def parse_remote(url: str) -> tuple[str, str] | None:
 class Git:
     """Alt süreçle git. token verilirse https push'u için yetki başlığı ortamdan geçer."""
 
-    def __init__(self, root: Path, token: str | None = None, host: str = "github.com"):
+    def __init__(self, root: Path, token: str | None = None, host: str = "github.com",
+                 user: str = "x-access-token"):
         self.root = root
         self._env = dict(os.environ)
         self._env["GIT_TERMINAL_PROMPT"] = "0"  # parola sormasın (CI'da takılır)
         if token:
-            basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+            # GitHub: x-access-token, GitLab: oauth2 (proje / kişisel erişim token'ı)
+            basic = base64.b64encode(f"{user}:{token}".encode()).decode()
             # actions/checkout'un yaptığı gibi: başlık argv'de değil ortamda
             count = int(self._env.get("GIT_CONFIG_COUNT", "0") or 0)
             self._env["GIT_CONFIG_COUNT"] = str(count + 1)
@@ -229,7 +239,10 @@ def check_clean(git: Git, prefix: str, files: dict[str, tuple[str, str]]) -> lis
 
 def commit_to_branch(git: Git, prefix: str, plan: PullRequestPlan, remote: str = "origin",
                      push: bool = True) -> str:
-    """HEAD'den geçici worktree, dosyaları yaz, commit, push. Commit kimliğini döner."""
+    """HEAD'den geçici worktree, dosyaları yaz, commit, push. Commit kimliğini döner.
+
+    remote: uzak deponun adı ya da adresi (GitLab CI'da origin adresinde salt okunur
+    CI_JOB_TOKEN gömülüdür; o yüzden token'lı push temiz https adresine yapılır)."""
     folder = Path(tempfile.mkdtemp(prefix="cub-pr-"))
     tree = folder / "tree"
     git.run("worktree", "add", "--detach", str(tree), "HEAD")
@@ -289,6 +302,8 @@ def _commit(git: Git, tree: Path, message: str) -> None:
 
 
 class GitHubClient:
+    kind, noun = "github", "PR"
+
     def __init__(self, token: str, api_url: str = API_URL,
                  opener: Callable | None = None):
         self._token = token
@@ -329,12 +344,107 @@ class GitHubClient:
             "title": title, "body": body, "head": head, "base": base, "draft": draft,
             "maintainer_can_modify": True})
 
-    def update(self, repo: str, number: int, *, title: str, body: str) -> dict:
+    def update(self, repo: str, number: int, *, title: str, body: str,
+               draft: bool | None = None) -> dict:
+        # draft durumu REST API'de değiştirilemez (GraphQL gerekir): yok sayılır
         return self.request("PATCH", f"/repos/{repo}/pulls/{number}",
                             {"title": title, "body": body})
 
     def add_labels(self, repo: str, number: int, labels: list[str]) -> None:
         self.request("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": labels})
+
+    def remove_labels(self, repo: str, number: int, labels: list[str]) -> None:
+        for label in labels:
+            try:
+                self.request("DELETE", f"/repos/{repo}/issues/{number}/labels/"
+                                       f"{urllib.parse.quote(label, safe='')}")
+            except GitHubError as e:
+                if e.status != 404:  # PR'da zaten yok
+                    raise
+
+
+class GitLabClient:
+    """GitLab REST API (v4). Dönen nesneler GitHubClient'ınkiyle aynı biçimdedir:
+    {"number": iid, "html_url": web_url, "draft": bool}. Draft MR = başlıkta 'Draft: ' öneki;
+    GitLab'da her projede desteklenir ve açık MR'da da değiştirilebilir."""
+
+    kind, noun = "gitlab", "MR"
+
+    def __init__(self, token: str, api_url: str = "https://gitlab.com/api/v4",
+                 opener: Callable | None = None):
+        self._token = token
+        self._api = api_url.rstrip("/")
+        self._open = opener or urllib.request.urlopen
+
+    def request(self, method: str, path: str, data: dict | None = None):
+        request = urllib.request.Request(
+            self._api + path, method=method,
+            data=json.dumps(data).encode() if data is not None else None,
+            headers={"PRIVATE-TOKEN": self._token, "User-Agent": "code-update-bot",
+                     **({"Content-Type": "application/json"} if data is not None else {})})
+        try:
+            with self._open(request, timeout=30) as response:
+                body = response.read()
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")[:500]
+            raise GitLabError(e.code, detail) from e
+        except urllib.error.URLError as e:
+            raise PullRequestError(f"GitLab'a ulaşılamadı: {e.reason}") from e
+        return json.loads(body) if body else None
+
+    @staticmethod
+    def _project(repo: str) -> str:
+        return "/projects/" + urllib.parse.quote(repo, safe="")  # grup/alt-grup/proje
+
+    @staticmethod
+    def _normal(mr: dict) -> dict:
+        title = mr.get("title", "")
+        return {"number": mr["iid"], "html_url": mr.get("web_url", ""),
+                "draft": bool(mr.get("draft") or mr.get("work_in_progress")
+                              or title.startswith("Draft:")), "title": title}
+
+    @staticmethod
+    def _title(title: str, draft: bool) -> str:
+        return f"Draft: {title}" if draft else title
+
+    def repository(self, repo: str) -> dict:
+        return self.request("GET", self._project(repo))
+
+    def find_open(self, repo: str, branch: str) -> dict | None:
+        query = urllib.parse.urlencode({"source_branch": branch, "state": "opened"})
+        found = self.request("GET", f"{self._project(repo)}/merge_requests?{query}")
+        return self._normal(found[0]) if found else None
+
+    def create(self, repo: str, *, title: str, body: str, head: str, base: str,
+               draft: bool) -> dict:
+        return self._normal(self.request("POST", f"{self._project(repo)}/merge_requests", {
+            "title": self._title(title, draft), "description": body, "source_branch": head,
+            "target_branch": base, "remove_source_branch": True}))
+
+    def update(self, repo: str, number: int, *, title: str, body: str,
+               draft: bool | None = None) -> dict:
+        data = {"title": self._title(title, bool(draft)), "description": body}
+        return self._normal(self.request("PUT", f"{self._project(repo)}/merge_requests/{number}",
+                                         data))
+
+    def add_labels(self, repo: str, number: int, labels: list[str]) -> None:
+        # Olmayan etiketler GitLab'da kendiliğinden oluşturulur
+        self.request("PUT", f"{self._project(repo)}/merge_requests/{number}",
+                     {"add_labels": ",".join(labels)})
+
+    def remove_labels(self, repo: str, number: int, labels: list[str]) -> None:
+        # MR'da olmayan etiketi kaldırmak hata değildir
+        self.request("PUT", f"{self._project(repo)}/merge_requests/{number}",
+                     {"remove_labels": ",".join(labels)})
+
+
+class GitLabError(PullRequestError):
+    def __init__(self, status: int, detail: str):
+        self.status, self.detail = status, detail
+        hint = {401: " (token geçersiz ya da süresi dolmuş)", 403: " (token'ın 'api' ve "
+                "'write_repository' izni ve en az Developer rolü olmalı)", 404: " (proje "
+                "bulunamadı ya da token'ın erişimi yok)"}.get(status, "")
+        super().__init__(f"GitLab API {status}{hint}: {detail}")
 
 
 class GitHubError(PullRequestError):
@@ -360,43 +470,94 @@ class PullRequestResult:
     branch: str
     commit: str
     notes: list[str] = field(default_factory=list)
+    noun: str = "PR"  # GitLab: MR
 
 
-def find_token() -> str | None:
-    return os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or None
+TOKEN_VARIABLES = {"github": ("GITHUB_TOKEN", "GH_TOKEN"), "gitlab": ("GITLAB_TOKEN",)}
+
+
+def find_token(forge: str = "github") -> str | None:
+    return next((os.environ[name] for name in TOKEN_VARIABLES[forge] if os.environ.get(name)),
+                None)
+
+
+def split_server(host: str, path: str, repo: str | None) -> tuple[str, str]:
+    """Alt yolda kurulu sunucu: 'kod.sirket.com' + 'gitlab/g/p' ve repo 'g/p' ->
+    ('kod.sirket.com/gitlab', 'g/p'). repo bilinmiyorsa (ya da adres onunla bitmiyorsa) adresin
+    yolu olduğu gibi proje adıdır."""
+    repo = repo.strip("/") if repo else None
+    if repo is None or path == repo or not path.endswith("/" + repo):
+        return host, repo or path
+    return f"{host}/{path[:-len(repo) - 1]}", repo
+
+
+def detect_forge(host: str | None, forge: str = "auto") -> str:
+    """github | gitlab. auto: adres (github.com / içinde 'gitlab' geçen sunucu), sonra CI
+    ortamı (GITLAB_CI / GITHUB_ACTIONS). Kendi sunucusundaki GitLab için --forge gitlab."""
+    if forge != "auto":
+        return forge
+    if host:
+        if host == "github.com" or host.endswith(".github.com") or "github" in host:
+            return "github"
+        if "gitlab" in host:
+            return "gitlab"
+    if os.environ.get("GITLAB_CI"):
+        return "gitlab"
+    return "github"
 
 
 def open_pull_request(project: Path, plan: PullRequestPlan, *, repo: str | None = None,
                       base: str | None = None, remote: str = "origin", force: bool = False,
-                      client: GitHubClient | None = None, token: str | None = None,
+                      client: GitHubClient | GitLabClient | None = None,
+                      token: str | None = None, forge: str = "auto",
                       log: Callable[[str], None] = lambda message: None) -> PullRequestResult:
-    """Düzeltmeyi dala commit edip PR açar (ya da açık PR'ı günceller)."""
+    """Düzeltmeyi dala commit edip PR (GitHub) ya da MR (GitLab) açar; açık olanı günceller."""
     if not plan.files:
         raise PullRequestError("PR'a konacak değişiklik yok.")
-    token = token or find_token()
-    if client is None and not token:
-        raise PullRequestError("GitHub token'ı bulunamadı: GITHUB_TOKEN (ya da GH_TOKEN) ortam "
-                               "değişkenini tanımlayın. GitHub Actions'ta otomatik gelir.")
     root = Git.toplevel(project)
     prefix = project.resolve().relative_to(root).as_posix()
     prefix = "" if prefix == "." else prefix + "/"
     url = Git(root).run("remote", "get-url", remote, check=False).strip()
     parsed = parse_remote(url) if url else None
-    if repo is None:
-        if parsed is None:
-            raise PullRequestError(f"'{remote}' uzak deposunun adresi okunamadı ({url or 'yok'});"
-                                   " --repo sahip/ad verin.")
-        repo = parsed[1]
-    host = parsed[0] if parsed else "github.com"
+    host = parsed[0] if parsed else None
+    forge = client.kind if client is not None and hasattr(client, "kind") and forge == "auto" \
+        else detect_forge(host, forge)
+    token = token or find_token(forge)
+    if client is None and not token:
+        names = " ya da ".join(TOKEN_VARIABLES[forge])
+        where = ("GitHub Actions'ta otomatik gelir" if forge == "github" else
+                 "GitLab CI'da proje erişim token'ını gizli CI/CD değişkeni olarak verin")
+        raise PullRequestError(f"{'GitHub' if forge == 'github' else 'GitLab'} token'ı "
+                               f"bulunamadı: {names} ortam değişkenini tanımlayın ({where}).")
+    if repo is None and parsed is None:
+        raise PullRequestError(f"'{remote}' uzak deposunun adresi okunamadı ({url or 'yok'});"
+                               " --repo sahip/ad verin.")
+    if parsed is not None:
+        # GitLab CI proje yolunu bildirir: alt yolda kurulu sunucuda (/gitlab/g/p) --repo
+        # vermeden doğru proje ve sunucu adresi
+        if repo is None and forge == "gitlab":
+            repo = os.environ.get("CI_PROJECT_PATH") or None
+        host, repo = split_server(parsed[0], parsed[1], repo)
+    host = host or ("github.com" if forge == "github" else "gitlab.com")
     # https push'u için token başlığı; actions/checkout zaten bir başlık yazdıysa ikincisi
     # eklenmez (iki Authorization başlığını GitHub reddeder)
     configured = Git(root).run("config", "--get-all", f"http.https://{host}/.extraheader",
                                check=False).strip()
-    git = Git(root, token if url.startswith("https://") and not configured else None, host)
+    use_token = bool(token) and url.startswith("https://") and not configured
+    git = Git(root, token if use_token else None, host,
+              user="oauth2" if forge == "gitlab" else "x-access-token")
+    # Token'lı push: adresteki gömülü kimlik bilgisi (GitLab CI'da salt okunur CI_JOB_TOKEN)
+    # kullanılmasın diye temiz adrese
+    push_target = f"https://{host}/{repo}.git" if use_token else remote
     if client is None:
-        api = os.environ.get("GITHUB_API_URL") or (
-            API_URL if host == "github.com" else f"https://{host}/api/v3")
-        client = GitHubClient(token, api)
+        if forge == "gitlab":
+            api = os.environ.get("CI_API_V4_URL") or f"https://{host}/api/v4"
+            client = GitLabClient(token, api)
+        else:
+            api = os.environ.get("GITHUB_API_URL") or (
+                API_URL if host == "github.com" else f"https://{host}/api/v3")
+            client = GitHubClient(token, api)
+    noun = getattr(client, "noun", "PR")
 
     # 2. Denetim
     if not force:
@@ -416,42 +577,56 @@ def open_pull_request(project: Path, plan: PullRequestPlan, *, repo: str | None 
                 f"içerirdi. {base} dalına geçin ya da önce push edin (veya --force).")
 
     # 3-4. Commit ve push
-    log(f"PR: {plan.branch} dalına commit ({len(plan.files)} dosya)")
-    sha = commit_to_branch(git, prefix, plan, remote)
-    log(f"PR: {remote}/{plan.branch} gönderildi ({sha[:8]})")
+    log(f"{noun}: {plan.branch} dalına commit ({len(plan.files)} dosya)")
+    sha = commit_to_branch(git, prefix, plan, push_target)
+    log(f"{noun}: {remote}/{plan.branch} gönderildi ({sha[:8]})")
 
-    # 5. PR
+    # 5. PR / MR
     notes: list[str] = []
     title = plan.title
     existing = client.find_open(repo, plan.branch)
     if existing:
-        draft = bool(existing.get("draft"))
-        if draft != plan.draft:
-            notes.append("Açık PR'ın draft durumu değiştirilmedi (GitHub'da elle değiştirin).")
-        body = build_body(plan)
-        pr = client.update(repo, existing["number"], title=title, body=body)
+        body = build_body(plan, noun=noun)
+        if getattr(client, "kind", "github") == "gitlab":
+            pr = client.update(repo, existing["number"], title=title, body=body,
+                               draft=plan.draft)  # GitLab'da başlık öneki: değişebilir
+            draft = plan.draft
+        else:
+            draft = bool(existing.get("draft"))
+            if draft != plan.draft:
+                notes.append("Açık PR'ın draft durumu değiştirilmedi (GitHub'da elle "
+                             "değiştirin).")
+            pr = client.update(repo, existing["number"], title=title, body=body)
         created = False
     else:
-        body = build_body(plan)
+        body = build_body(plan, noun=noun)
         try:
             pr = client.create(repo, title=title, body=body, head=plan.branch, base=base,
                                draft=plan.draft)
             draft = plan.draft
-        except GitHubError as e:
-            if not (plan.draft and e.status == 422 and "draft" in e.detail.lower()):
+        except (GitHubError, GitLabError) as e:
+            if not (isinstance(e, GitHubError) and plan.draft and e.status == 422
+                    and "draft" in e.detail.lower()):
                 raise
             # Ücretsiz özel depolarda draft PR yok: normal PR, başlıkta işaret
             notes.append("Depo draft PR desteklemiyor: normal PR açıldı, başlığa [DRAFT] "
                          "eklendi.")
             title = f"[DRAFT] {title}"
-            pr = client.create(repo, title=title, body=build_body(plan, notes), head=plan.branch,
+            pr = client.create(repo, title=title, body=build_body(plan, notes, noun), head=plan.branch,
                                base=base, draft=False)
             draft = False
         created = True
     if plan.labels:
         try:
+            # Güncellenen PR/MR'da risk değiştiyse eski risk etiketi kalmasın
+            stale = []
+            if not created and any(label.startswith("risk: ") for label in plan.labels):
+                stale = [f"risk: {level}" for level in RISK_TEXT
+                         if f"risk: {level}" not in plan.labels]
+            if stale:
+                client.remove_labels(repo, pr["number"], stale)
             client.add_labels(repo, pr["number"], plan.labels)
         except PullRequestError as e:
             notes.append(f"Etiketler eklenemedi: {str(e)[:150]}")
     return PullRequestResult(pr.get("html_url", ""), pr["number"], created, draft,
-                             plan.branch, sha, notes)
+                             plan.branch, sha, notes, noun)

@@ -475,7 +475,7 @@ def to_markdown(report: RiskReport, data: dict | None = None) -> str:
                + ("`tsc --noEmit` + `npm test`" if node else "pytest + pyright")
                + "; eski sürüm sonuçlarıyla test bazında karşılaştırma."),
               ("- **Davranış karşılaştırması:** etkilenen saf fonksiyon ve sınıflar aynı "
-              "girdilerle (Hypothesis) iki sürümde çağrılır."),
+               f"girdilerle ({'fast-check' if node else 'Hypothesis'}) iki sürümde çağrılır."),
               ("- **Risk:** otomatik düzeltilemeyen veya kırılan her şey yüksek; olası "
               "kullanımlar, testi olmayan düzeltmeler ve doğrulanmamış düzeltme orta."),
               ""]

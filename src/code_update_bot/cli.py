@@ -18,6 +18,7 @@
     code-update-bot fix ./proje --package pydantic                       # uçtan uca
     code-update-bot fix ./proje --package pydantic --to 2.5.3 --apply    # dosyalara yaz
     code-update-bot fix ./proje --package pydantic --pr                  # dal + GitHub PR
+    code-update-bot fix ./proje --package pydantic --mr                  # dal + GitLab MR
     code-update-bot auto ./proje --pr                                    # bütün major'lar (CI)
 """
 
@@ -256,13 +257,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _add_pr_options(p: argparse.ArgumentParser) -> None:
-    group = p.add_argument_group("pull request (GitHub)")
-    group.add_argument("--pr", action="store_true",
+    group = p.add_argument_group("pull request (GitHub) / merge request (GitLab)")
+    group.add_argument("--pr", "--mr", dest="pr", action="store_true",
                        help="düzeltmeyi code-update-bot/<paket>-<sürüm> dalına commit edip "
-                            "GitHub'da PR aç (token: GITHUB_TOKEN ya da GH_TOKEN). Çalışma "
-                            "ağacına dokunulmaz; aynı daldan açık PR varsa güncellenir")
+                            "GitHub'da PR / GitLab'da MR aç (token: GITHUB_TOKEN ya da "
+                            "GITLAB_TOKEN). Çalışma ağacına dokunulmaz; aynı daldan açık "
+                            "PR/MR varsa güncellenir")
+    group.add_argument("--forge", choices=["auto", "github", "gitlab"], default="auto",
+                       help="auto: origin adresinden (github.com / gitlab) ya da CI ortamından; "
+                            "kendi sunucusundaki GitLab için gitlab")
     group.add_argument("--repo", metavar="SAHİP/AD",
-                       help="GitHub deposu (varsayılan: origin adresinden)")
+                       help="GitHub deposu ya da GitLab projesi (grup/alt-grup/ad; "
+                            "varsayılan: origin adresinden)")
     group.add_argument("--base", metavar="DAL",
                        help="PR'ın hedef dalı (varsayılan: deponun varsayılan dalı)")
     group.add_argument("--remote", default="origin", help="dalın gönderileceği uzak depo")
@@ -753,7 +759,15 @@ def _fix(eco, args) -> int:
                 report, markdown = render_report(data)
                 data["risk"] = {"level": report.level.value, "reasons": report.reasons,
                                 "actions": report.actions}
-            return markdown
+                # Risk değişebilir (ör. ORTA -> DÜŞÜK): açıklama başlığı, etiket ve draft
+                # kararı raporla aynı olsun (açıklama, PR/MR açılmadan hemen önce üretilir)
+                level = report.level.value
+                plan.risk = level
+                plan.draft = decide_draft(level, verified, args.draft)
+                plan.labels = [*plan.labels[:-1], f"risk: {level}"]
+            # PR/MR açıklamasında bilgisayarın yerel yolu görünmesin: sadece proje adı
+            _, public = render_report({**data, "project": project.name})
+            return public
 
         plan = PullRequestPlan(
             args.package, args.old, args.new, pr_files, report_for, report.level.value, verified,
@@ -763,8 +777,9 @@ def _fix(eco, args) -> int:
             (lambda folder: eco.lockfile(folder, args.package, args.new)))
         try:
             pull = open_pull_request(project, plan, repo=args.repo, base=args.base,
-                                     remote=args.remote, force=args.force, log=_log)
-            data["pull_request"] = {"url": pull.url, "number": pull.number,
+                                     remote=args.remote, force=args.force, forge=args.forge,
+                                     log=_log)
+            data["pull_request"] = {"kind": pull.noun, "url": pull.url, "number": pull.number,
                                     "created": pull.created, "draft": pull.draft,
                                     "branch": pull.branch, "commit": pull.commit}
         except PullRequestError as e:
@@ -784,11 +799,12 @@ def _fix(eco, args) -> int:
                        apply_problem)
     if pull is not None:
         state = "açıldı" if pull.created else "güncellendi"
-        print(f"PR {state}{' (draft)' if pull.draft else ''}: {pull.url}  (dal {pull.branch})")
+        print(f"{pull.noun} {state}{' (draft)' if pull.draft else ''}: {pull.url}  "
+              f"(dal {pull.branch})")
         for note in pull.notes:
             print(f"  Not: {note}")
     elif pr_problem:
-        print(f"PR açılamadı: {pr_problem}")
+        print(f"PR/MR açılamadı: {pr_problem}")
         return 1
     return 0 if success else 1
 
@@ -818,7 +834,7 @@ def _auto(eco, args) -> int:
                 str(root / f"duzeltme-{project.name}-{dep.package.replace('/', '_')}-"
                            f"{dep.latest}"),
                 "--max-attempts", str(args.max_attempts), "--test-args", args.test_args,
-                "--draft", args.draft, "--remote", args.remote]
+                "--draft", args.draft, "--remote", args.remote, "--forge", args.forge]
         for flag, value in (("--python", args.python), ("--llm", args.llm),
                             ("--model", args.model), ("--repo", args.repo),
                             ("--base", args.base)):
@@ -846,9 +862,10 @@ def _auto(eco, args) -> int:
         if args.pr and pull.get("url"):
             # PR açıldıysa iş tamam: doğrulanamayan düzeltme draft PR'da incelenir. CI'ın her
             # hafta kırmızı olmasın diye bu bir hata sayılmaz.
-            status, code = ("PR " + ("(draft) " if pull.get("draft") else "") + pull["url"]), 0
+            status, code = (pull.get("kind", "PR") + " " + ("(draft) " if pull.get("draft")
+                                                            else "") + pull["url"]), 0
         elif args.pr and pull.get("error"):
-            status, code = f"PR açılamadı: {pull['error'][:150]}", 1
+            status, code = f"PR/MR açılamadı: {pull['error'][:150]}", 1
         elif code and not fix_args.output_dir.joinpath("sonuc.json").exists():
             status = "hata"
         results.append((dep.package, status))

@@ -71,6 +71,34 @@ projenin CI'ı tetiklenmez (GitHub kuralı); bunun için bir GitHub App ya da in
 token verin. Bot projenin testlerini çalıştırır: Action'ı fork'lardan gelen `pull_request`
 olaylarında kullanmayın.
 
+### Merge request (GitLab)
+
+```bash
+read -s GITLAB_TOKEN && export GITLAB_TOKEN   # proje erişim token'ı: Developer, api + write_repository
+uv run code-update-bot fix ./proje --package openai --to 4.56.0 --mr          # dal + GitLab MR
+uv run code-update-bot auto ./proje --mr --forge gitlab --max 3                # CI'daki komut
+```
+
+`--mr`, `--pr` ile aynı işi GitLab'da yapar (git kısmı, denetimler ve kilit dosyası ortak): dal
+`code-update-bot/<paket>-<sürüm>`, açıklama risk raporu, etiketler aynı. Draft MR, başlıktaki
+`Draft:` önekidir; GitLab'da her projede desteklenir ve bot yeniden çalıştığında açık MR'ın draft
+durumu da güncellenir. Forge `origin` adresinden (`github.com` / içinde `gitlab` geçen sunucu) ya da
+CI ortamından anlaşılır; kendi sunucunuzdaki GitLab için `--forge gitlab`. Proje yolu alt gruplu
+olabilir (`--repo grup/alt-grup/proje`). Token git'e ortam değişkeniyle geçer ve push, adresinde
+salt okunur `CI_JOB_TOKEN` gömülü olan `origin` yerine temiz https adresine yapılır. Özel portlu
+sunucu (`https://gitlab.sirket.com:8443/...`) desteklenir. Alt yolda kurulu sunucuda
+(`https://kod.sirket.com/gitlab/grup/proje`) CI dışında `--repo grup/proje` verin; GitLab CI'da
+proje yolu `CI_PROJECT_PATH`'ten alınır. Açık PR/MR güncellenirken risk değiştiyse eski
+`risk: …` etiketi kaldırılır.
+
+**GitLab CI bileşeni:** [`templates/code-update-bot.yml`](templates/code-update-bot.yml)
+(`spec: inputs` ile CI/CD bileşeni). Örnek: [`examples/gitlab/.gitlab-ci.yml`](examples/gitlab/.gitlab-ci.yml)
+(`include: remote` + girdiler). Gerekli CI/CD değişkenleri (Masked + Protected):
+`CODE_UPDATE_BOT_TOKEN` (proje erişim token'ı; `CI_JOB_TOKEN` dal gönderemez ve MR açamaz) ve
+isteğe bağlı `ANTHROPIC_API_KEY`. Haftalık çalıştırma **Build → Pipeline schedules** ile ayarlanır;
+iş sadece zamanlanmış ya da elle başlatılan pipeline'larda çalışır (MR pipeline'larında değil).
+Raporlar pipeline çıktısı (artifact) olarak 30 gün saklanır.
+
 ### Adım adım
 
 ```bash
@@ -263,7 +291,8 @@ src/code_update_bot/
 tests/
 benchmarks/          ← botun test edileceği gerçek projeler
 action.yml           ← GitHub Action (auto --pr)
-examples/github/     ← örnek haftalık iş akışı
+templates/           ← GitLab CI bileşeni (auto --mr)
+examples/            ← örnek haftalık iş akışları (github/, gitlab/)
 ```
 
 Sürüm notu analizi için `export ANTHROPIC_API_KEY=...` (Claude) ya da `--llm ollama` (yerel model) gerekir.

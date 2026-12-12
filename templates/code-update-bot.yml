@@ -1,0 +1,106 @@
+# Code Update Bot - GitLab CI bileşeni (CI/CD component)
+#
+# Güncel olmayan (major) bağımlılıkları bulur; her biri için kodu düzeltir, projenin testleri ve
+# tip denetleyicisiyle doğrular ve bir merge request açar (yüksek riskte "Draft:"). GitHub
+# Action'ın (action.yml) GitLab karşılığıdır. Örnek: examples/gitlab/.gitlab-ci.yml
+#
+# Gerekli CI/CD değişkenleri (Settings -> CI/CD -> Variables; Masked + Protected):
+#   CODE_UPDATE_BOT_TOKEN  Project access token: rol Developer, izinler api + write_repository.
+#                          (CI_JOB_TOKEN dal gönderemez ve MR açamaz.)
+#   ANTHROPIC_API_KEY      İsteğe bağlı; yoksa sadece hazır şablonlar kullanılır (--no-llm).
+#
+# Güvenlik:
+#  - Bot projenin testlerini ÇALIŞTIRIR: sadece zamanlanmış (schedule) ya da elle (web)
+#    başlatılan pipeline'larda çalışır; MR pipeline'larında çalışmaz.
+#  - Girdiler betiğe doğrudan değil, değişken olarak geçer.
+#  - İndirilen paketlerin kurulum betikleri çalışmaz (--ignore-scripts).
+
+spec:
+  inputs:
+    stage:
+      default: test
+      description: İşin aşaması
+    project:
+      default: "."
+      description: Proje klasörü (deponun köküne göre)
+    packages:
+      default: ""
+      description: Sadece bu paketler (boşlukla ayrılmış). Boşsa bütün major güncellemeler.
+    skip:
+      default: ""
+      description: Atlanacak paketler (boşlukla ayrılmış)
+    max-mrs:
+      default: 5
+      type: number
+      description: Bir çalıştırmada en fazla kaç paket
+    draft:
+      default: auto
+      options: [auto, always, never]
+      description: "Draft MR: auto (yüksek risk / doğrulanamayan), always, never"
+    llm:
+      default: anthropic
+      options: [anthropic, ollama]
+    model:
+      default: ""
+    extra-args:
+      default: ""
+      description: auto komutuna eklenecek argümanlar (ör. --no-difftest --test-args=-x)
+    bot-source:
+      default: "git+https://github.com/tutakaan38/code-update-bot@v1.0"
+      description: Botun kurulacağı yer (uvx --from ...)
+    image:
+      default: "node:22-bookworm"
+      description: İşin imajı (Node 22+; Python projeleri için de uygundur)
+    uv-version:
+      default: "0.11.32"
+      description: Kurulacak uv sürümü (sabit sürüm; kurulum betiği o sürümün adresinden)
+---
+code-update-bot:
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  interruptible: false
+  resource_group: code-update-bot  # aynı anda iki bot çalışmasın
+  variables:
+    CUB_PROJECT: "$[[ inputs.project ]]"
+    CUB_PACKAGES: "$[[ inputs.packages ]]"
+    CUB_SKIP: "$[[ inputs.skip ]]"
+    CUB_MAX: "$[[ inputs.max-mrs ]]"
+    CUB_DRAFT: "$[[ inputs.draft ]]"
+    CUB_LLM: "$[[ inputs.llm ]]"
+    CUB_MODEL: "$[[ inputs.model ]]"
+    CUB_EXTRA: "$[[ inputs.extra-args ]]"
+    CUB_SOURCE: "$[[ inputs.bot-source ]]"
+    CUB_UV_VERSION: "$[[ inputs.uv-version ]]"
+    CUB_OUT: $CI_PROJECT_DIR/.code-update-bot
+  script:
+    - set -euo pipefail
+    - |
+      if [ -z "${CODE_UPDATE_BOT_TOKEN:-}" ]; then
+        echo "CODE_UPDATE_BOT_TOKEN CI/CD değişkeni yok: Settings -> CI/CD -> Variables" >&2
+        exit 1
+      fi
+    - curl -LsSf "https://astral.sh/uv/${CUB_UV_VERSION}/install.sh" | env UV_NO_MODIFY_PATH=1 sh
+    - export PATH="$HOME/.local/bin:$PATH"
+    - |
+      export GITLAB_TOKEN="$CODE_UPDATE_BOT_TOKEN"
+      mkdir -p "$CUB_OUT"
+      args=(auto "$CUB_PROJECT" --mr --forge gitlab --max "$CUB_MAX" --draft "$CUB_DRAFT"
+            --output-root "$CUB_OUT" --llm "$CUB_LLM")
+      if [ -n "$CUB_PACKAGES" ]; then read -ra list <<< "$CUB_PACKAGES"; args+=(--only "${list[@]}"); fi
+      if [ -n "$CUB_SKIP" ]; then read -ra list <<< "$CUB_SKIP"; args+=(--skip "${list[@]}"); fi
+      if [ -n "$CUB_MODEL" ]; then args+=(--model "$CUB_MODEL"); fi
+      if [ "$CUB_LLM" = "anthropic" ] && [ -z "${ANTHROPIC_API_KEY:-}" ]; then
+        echo "ANTHROPIC_API_KEY yok: sadece hazır şablonlar kullanılacak (--no-llm)"
+        args+=(--no-llm)
+      fi
+      # Boşlukla bölünür, tırnak yorumlanmaz (eval yok)
+      if [ -n "$CUB_EXTRA" ]; then read -ra extra <<< "$CUB_EXTRA"; args+=("${extra[@]}"); fi
+      uvx --from "$CUB_SOURCE" code-update-bot "${args[@]}"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - .code-update-bot/

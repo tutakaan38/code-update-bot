@@ -80,6 +80,9 @@ class SahteGitHub:
     def add_labels(self, repo, number, labels):
         self.calls.append(("labels", number, labels))
 
+    def remove_labels(self, repo, number, labels):
+        self.calls.append(("remove_labels", number, labels))
+
 
 def plan(files=None, risk="medium", verified=True, draft=False):
     files = files or {
@@ -100,6 +103,8 @@ def plan(files=None, risk="medium", verified=True, draft=False):
     ("https://x-access-token:abc@github.com/kaan/proje", ("github.com", "kaan/proje")),
     ("git@github.com:kaan/proje.git", ("github.com", "kaan/proje")),
     ("ssh://git@github.example.com:22/org/proje.git", ("github.example.com", "org/proje")),
+    ("https://gitlab.sirket.com:8443/g/proje.git", ("gitlab.sirket.com:8443", "g/proje")),
+    ("https://u:p@gitlab.sirket.com:8443/g/proje", ("gitlab.sirket.com:8443", "g/proje")),
     ("/yerel/depo.git", None),
 ])
 def test_uzak_depo_adresi(url, beklenen):
@@ -447,3 +452,49 @@ def test_tablo_hucresinde_boru_karakteri_ve_gecici_yol():
     hata = ("TS2345 Argument of type 'import(\"/tmp/cub-verify-d8ga5jmg/opencommit-fork/src/"
             "x\").E' is no")
     assert TEMP_COPY_RE.sub("", hata) == "TS2345 Argument of type 'import(\"src/x\").E' is no"
+
+
+def test_acik_pr_eski_risk_etiketi_kaldirilir(depo):
+    _, proje = depo
+    gh = SahteGitHub(existing={"number": 5, "draft": False})
+    yeni = plan(risk="low")
+    yeni.labels.append("risk: low")
+    open_pull_request(proje, yeni, repo="kaan/proje", client=gh)
+    assert ("remove_labels", 5, ["risk: high", "risk: medium"]) in gh.calls
+    sira = [c[0] for c in gh.calls]
+    assert sira.index("remove_labels") < sira.index("labels")
+
+
+def test_yeni_pr_etiket_kaldirmaz(depo):
+    _, proje = depo
+    gh = SahteGitHub()
+    yeni = plan()
+    yeni.labels.append("risk: medium")
+    open_pull_request(proje, yeni, repo="kaan/proje", client=gh)
+    assert not any(c[0] == "remove_labels" for c in gh.calls)
+
+
+def test_github_etiket_kaldirma_404_yok_sayilir():
+    import io
+    import urllib.error
+
+    from code_update_bot.core.pr import GitHubClient
+
+    istekler = []
+
+    def ac(request, timeout):
+        istekler.append(request)
+        if request.full_url.endswith("risk%3A%20high"):
+            raise urllib.error.HTTPError(request.full_url, 404, "yok", {}, io.BytesIO(b"{}"))
+
+        class Cevap(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        return Cevap(b"[]")
+
+    GitHubClient("t", opener=ac).remove_labels("kaan/proje", 5, ["risk: high", "risk: medium"])
+    assert [r.get_method() for r in istekler] == ["DELETE", "DELETE"]
+    assert istekler[1].full_url.endswith("/repos/kaan/proje/issues/5/labels/risk%3A%20medium")

@@ -1,0 +1,36 @@
+# Code Update Bot: haftalık bağımlılık güncellemesi (GitLab örneği)
+#
+# Kurulum:
+#  1. Bu dosyayı projenizin köküne .gitlab-ci.yml olarak kaydedin (varsa içeriğini ekleyin).
+#  2. Settings -> Access tokens -> Project access token:
+#       rol Developer, izinler api + write_repository, son kullanma tarihli.
+#  3. Settings -> CI/CD -> Variables (ikisi de Masked + Protected):
+#       CODE_UPDATE_BOT_TOKEN = <proje erişim token'ı>
+#       ANTHROPIC_API_KEY     = <anahtarınız>     (asla bu dosyaya yazmayın)
+#  4. Build -> Pipeline schedules -> New schedule: örn. "17 8 * * 1" (Europe/Istanbul),
+#     hedef dal: varsayılan dal. Elle denemek için: Build -> Pipelines -> Run pipeline.
+#
+# Not: Bileşen bu dosyadan GitHub'daki ham adresle (include: remote) alınır. Bot deposu
+# GitLab'da da yayınlanırsa CI/CD Catalog üzerinden şöyle de kullanılabilir:
+#   include:
+#     - component: gitlab.com/<grup>/code-update-bot/code-update-bot@1.0
+
+include:
+  - remote: "https://raw.githubusercontent.com/tutakaan38/code-update-bot/v1.0/templates/code-update-bot.yml"
+    inputs:
+      max-mrs: 3
+      # project: backend      # proje alt klasördeyse
+      # packages: "openai"    # sadece belirli paketler
+      # draft: auto           # yüksek riskte / doğrulanamayınca Draft MR (varsayılan)
+
+stages:
+  - test
+
+# Projenin kurulumu: bot testleri ve tip denetimini bu ortamda çalıştırır.
+code-update-bot:
+  before_script:
+    # Node.js projesi:
+    - npm ci --ignore-scripts
+    # Python projesi ise (bot proje/.venv'i kullanır), yukarıdaki satır yerine:
+    # - curl -LsSf https://astral.sh/uv/0.11.32/install.sh | env UV_NO_MODIFY_PATH=1 sh
+    # - ~/.local/bin/uv venv .venv && ~/.local/bin/uv pip install --python .venv/bin/python -r requirements.txt pytest
