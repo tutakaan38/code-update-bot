@@ -93,11 +93,21 @@ proje yolu `CI_PROJECT_PATH`'ten alınır. Açık PR/MR güncellenirken risk de�
 
 **GitLab CI bileşeni:** [`templates/code-update-bot.yml`](templates/code-update-bot.yml)
 (`spec: inputs` ile CI/CD bileşeni). Örnek: [`examples/gitlab/.gitlab-ci.yml`](examples/gitlab/.gitlab-ci.yml)
-(`include: remote` + girdiler). Gerekli CI/CD değişkenleri (Masked + Protected):
+(`include: project` + girdiler). Bot gizli bir GitLab projesinde durur
+(`ktutak03/code-update-botv2`) ve işin `CI_JOB_TOKEN`'ıyla kurulur: bot projesinde **Settings →
+CI/CD → Job token permissions** listesine botu kullanan projeyi ekleyin (`bot-project`, `bot-ref`
+girdileri; başka bir kaynak için `bot-source`). Gerekli CI/CD değişkenleri (Masked + Protected):
 `CODE_UPDATE_BOT_TOKEN` (proje erişim token'ı; `CI_JOB_TOKEN` dal gönderemez ve MR açamaz) ve
 isteğe bağlı `ANTHROPIC_API_KEY`. Haftalık çalıştırma **Build → Pipeline schedules** ile ayarlanır;
 iş sadece zamanlanmış ya da elle başlatılan pipeline'larda çalışır (MR pipeline'larında değil).
 Raporlar pipeline çıktısı (artifact) olarak 30 gün saklanır.
+
+Botu GitLab'daki gizli kopyaya göndermek (bir kez `git remote add`, her sürümde push + etiket):
+
+```bash
+git remote add gitlab https://gitlab.com/ktutak03/code-update-botv2.git
+git push gitlab main && git tag v1.0 && git push gitlab v1.0 && git push origin v1.0
+```
 
 ### Adım adım
 

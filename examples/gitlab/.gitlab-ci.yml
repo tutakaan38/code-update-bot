@@ -7,16 +7,17 @@
 #  3. Settings -> CI/CD -> Variables (ikisi de Masked + Protected):
 #       CODE_UPDATE_BOT_TOKEN = <proje erişim token'ı>
 #       ANTHROPIC_API_KEY     = <anahtarınız>     (asla bu dosyaya yazmayın)
-#  4. Build -> Pipeline schedules -> New schedule: örn. "17 8 * * 1" (Europe/Istanbul),
+#  4. Bot projesinde (ktutak03/code-update-botv2, gizli) Settings -> CI/CD -> Job token
+#     permissions -> "Add group or project": bu projeyi ekleyin. Bot, işin CI_JOB_TOKEN'ıyla
+#     kurulur; ayrıca token gerekmez. Pipeline'ı başlatan kullanıcının (zamanlamanın sahibi)
+#     bot projesini okuma yetkisi olmalı (include: project için).
+#  5. Build -> Pipeline schedules -> New schedule: örn. "17 8 * * 1" (Europe/Istanbul),
 #     hedef dal: varsayılan dal. Elle denemek için: Build -> Pipelines -> Run pipeline.
-#
-# Not: Bileşen bu dosyadan GitHub'daki ham adresle (include: remote) alınır. Bot deposu
-# GitLab'da da yayınlanırsa CI/CD Catalog üzerinden şöyle de kullanılabilir:
-#   include:
-#     - component: gitlab.com/<grup>/code-update-bot/code-update-bot@1.0
 
 include:
-  - remote: "https://raw.githubusercontent.com/tutakaan38/code-update-bot/v1.0/templates/code-update-bot.yml"
+  - project: ktutak03/code-update-botv2
+    ref: v1.0                 # bot-ref ile aynı sürüm (şablon botu bu sürümden kurar)
+    file: templates/code-update-bot.yml
     inputs:
       max-mrs: 3
       # project: backend      # proje alt klasördeyse

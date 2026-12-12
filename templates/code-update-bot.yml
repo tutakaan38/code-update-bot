@@ -9,6 +9,10 @@
 #                          (CI_JOB_TOKEN dal gönderemez ve MR açamaz.)
 #   ANTHROPIC_API_KEY      İsteğe bağlı; yoksa sadece hazır şablonlar kullanılır (--no-llm).
 #
+# Botun kendisi gizli bir GitLab projesinden (varsayılan ktutak03/code-update-botv2) işin
+# CI_JOB_TOKEN'ıyla kurulur; ayrıca token gerekmez. Bot projesinde:
+#   Settings -> CI/CD -> Job token permissions -> bu bileşeni kullanan projeyi ekleyin.
+#
 # Güvenlik:
 #  - Bot projenin testlerini ÇALIŞTIRIR: sadece zamanlanmış (schedule) ya da elle (web)
 #    başlatılan pipeline'larda çalışır; MR pipeline'larında çalışmaz.
@@ -45,9 +49,15 @@ spec:
     extra-args:
       default: ""
       description: auto komutuna eklenecek argümanlar (ör. --no-difftest --test-args=-x)
+    bot-project:
+      default: "ktutak03/code-update-botv2"
+      description: Botun GitLab projesi (aynı sunucuda; CI_JOB_TOKEN ile okunur)
+    bot-ref:
+      default: "v1.0"
+      description: Botun sürümü (etiket; include'daki ref ile aynı olmalı)
     bot-source:
-      default: "git+https://github.com/tutakaan38/code-update-bot@v1.0"
-      description: Botun kurulacağı yer (uvx --from ...)
+      default: ""
+      description: Boş değilse bot buradan kurulur (uvx --from), bot-project/bot-ref yok sayılır
     image:
       default: "node:22-bookworm"
       description: İşin imajı (Node 22+; Python projeleri için de uygundur)
@@ -72,6 +82,8 @@ code-update-bot:
     CUB_LLM: "$[[ inputs.llm ]]"
     CUB_MODEL: "$[[ inputs.model ]]"
     CUB_EXTRA: "$[[ inputs.extra-args ]]"
+    CUB_BOT_PROJECT: "$[[ inputs.bot-project ]]"
+    CUB_BOT_REF: "$[[ inputs.bot-ref ]]"
     CUB_SOURCE: "$[[ inputs.bot-source ]]"
     CUB_UV_VERSION: "$[[ inputs.uv-version ]]"
     CUB_OUT: $CI_PROJECT_DIR/.code-update-bot
@@ -98,6 +110,12 @@ code-update-bot:
       fi
       # Boşlukla bölünür, tırnak yorumlanmaz (eval yok)
       if [ -n "$CUB_EXTRA" ]; then read -ra extra <<< "$CUB_EXTRA"; args+=("${extra[@]}"); fi
+      # Gizli bot projesi: işin kendi token'ıyla (GitLab günlükte maskeler). Port varsa
+      # CI_SERVER_FQDN içerir (GitLab 16.10+), eskilerde CI_SERVER_HOST
+      if [ -z "$CUB_SOURCE" ]; then
+        server="${CI_SERVER_FQDN:-$CI_SERVER_HOST}"
+        CUB_SOURCE="git+${CI_SERVER_PROTOCOL}://gitlab-ci-token:${CI_JOB_TOKEN}@${server}/${CUB_BOT_PROJECT}.git@${CUB_BOT_REF}"
+      fi
       uvx --from "$CUB_SOURCE" code-update-bot "${args[@]}"
   artifacts:
     when: always
