@@ -83,3 +83,13 @@ def test_gitlab_sablonu_botu_is_token_iyla_kurar():
     # Token'lı adres sadece bot-source boşken kurulur; ekrana yazılmaz
     assert 'if [ -z "$CUB_SOURCE" ]' in betik
     assert not re.search(r"echo[^\n]*CUB_SOURCE", betik)
+
+
+@pytest.mark.parametrize("dosya,degisken", [
+    (ACTION, '--base "$GITHUB_REF_NAME"'),
+    (SABLON, '--base "$CI_COMMIT_BRANCH"'),
+])
+def test_pr_hedefi_calisan_dal(dosya, degisken):
+    """'Run workflow / Run pipeline' ile eski sürüm dalında çalıştırınca PR/MR o dala açılmalı;
+    yoksa varsayılan dala açılır ve bot 'push edilmemiş commit' denetiminde durur."""
+    assert degisken in dosya.read_text(encoding="utf-8")

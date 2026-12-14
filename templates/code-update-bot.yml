@@ -101,6 +101,8 @@ code-update-bot:
       mkdir -p "$CUB_OUT"
       args=(auto "$CUB_PROJECT" --mr --forge gitlab --max "$CUB_MAX" --draft "$CUB_DRAFT"
             --output-root "$CUB_OUT" --llm "$CUB_LLM")
+      # MR'ın hedefi: pipeline'ın çalıştığı dal (zamanlama ya da "Run pipeline"da seçilen dal)
+      if [ -n "${CI_COMMIT_BRANCH:-}" ]; then args+=(--base "$CI_COMMIT_BRANCH"); fi
       if [ -n "$CUB_PACKAGES" ]; then read -ra list <<< "$CUB_PACKAGES"; args+=(--only "${list[@]}"); fi
       if [ -n "$CUB_SKIP" ]; then read -ra list <<< "$CUB_SKIP"; args+=(--skip "${list[@]}"); fi
       if [ -n "$CUB_MODEL" ]; then args+=(--model "$CUB_MODEL"); fi

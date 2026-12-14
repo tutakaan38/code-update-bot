@@ -604,6 +604,9 @@ def test_erisim_denetimi_github():
         check_access("github", "github.com", "k/p", "t", ac)
     ac, _ = _cevaplayan(200, {"permissions": {"push": True}})
     check_access("github", "github.com", "k/p", "t", ac)  # hata yok
+    # GitHub Actions iş token'ı: push=false görünse de iş akışı contents: write verebilir
+    ac, _ = _cevaplayan(200, {"permissions": {"push": False, "pull": True}})
+    check_access("github", "github.com", "k/p", "ghs_isTokeni", ac)  # hata yok
     ac, _ = _cevaplayan(502, None)
     check_access("github", "github.com", "k/p", "t", ac)  # sunucu hatası: atlanır
 

@@ -566,7 +566,11 @@ def check_access(forge: str, host: str, repo: str, token: str,
             api = os.environ.get("GITHUB_API_URL") or (
                 API_URL if host == "github.com" else f"https://{host}/api/v3")
             info = GitHubClient(token, api, opener).repository(repo)
-            if (info.get("permissions") or {}).get("push") is False:
+            # GitHub Actions'ın iş token'ı (ghs_): depo bilgisindeki `permissions` alanı iş
+            # akışının verdiği izni (contents: write) göstermiyor, push=false görünebiliyor.
+            # Bu token'larda sadece erişim (404/403) denetlenir; gerçek izin push'ta belli olur.
+            app_token = token.startswith("ghs_")
+            if not app_token and (info.get("permissions") or {}).get("push") is False:
                 raise PullRequestError(
                     f"GitHub token'ının '{repo}' deposuna yazma izni yok (Contents: Read and "
                     f"write gerekli).")

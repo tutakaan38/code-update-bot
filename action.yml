@@ -98,6 +98,9 @@ runs:
         echo "results-dir=$out" >> "$GITHUB_OUTPUT"
         args=(auto "$CUB_PROJECT" --pr --max "$CUB_MAX" --draft "$CUB_DRAFT"
               --output-root "$out" --llm "$CUB_LLM")
+        # PR'ın hedefi: iş akışının çalıştığı dal (zamanlanmış: varsayılan dal; "Run workflow"
+        # ile başka bir dal seçildiyse o dal). extra-args'taki --base bunu ezer.
+        if [ "${GITHUB_REF_TYPE:-}" = "branch" ] && [ -n "${GITHUB_REF_NAME:-}" ]; then args+=(--base "$GITHUB_REF_NAME"); fi
         if [ -n "$CUB_PACKAGES" ]; then read -ra list <<< "$CUB_PACKAGES"; args+=(--only "${list[@]}"); fi
         if [ -n "$CUB_SKIP" ]; then read -ra list <<< "$CUB_SKIP"; args+=(--skip "${list[@]}"); fi
         if [ -n "$CUB_MODEL" ]; then args+=(--model "$CUB_MODEL"); fi
