@@ -16,7 +16,7 @@
 
 include:
   - project: ktutak03/code-update-botv2
-    ref: v1.0                 # bot-ref ile aynı sürüm (şablon botu bu sürümden kurar)
+    ref: v1.0.1               # bot-ref ile aynı sürüm (şablon botu bu sürümden kurar)
     file: templates/code-update-bot.yml
     inputs:
       max-mrs: 3

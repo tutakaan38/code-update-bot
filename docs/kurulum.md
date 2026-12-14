@@ -135,7 +135,7 @@ jobs:
       - uses: actions/setup-node@v4          # Node projesi
         with: { node-version: 22 }
       - run: npm ci --ignore-scripts
-      - uses: <sahip>/code-update-bot@v1.0
+      - uses: <sahip>/code-update-bot@v1.0.1
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           max-prs: "3"
@@ -202,7 +202,7 @@ ekle. Zamanlamanın sahibi olan kullanıcının da bot projesini okuma yetkisi o
 ```yaml
 include:
   - project: <grup>/code-update-bot
-    ref: v1.0                       # bot-ref ile aynı sürüm
+    ref: v1.0.1                     # bot-ref ile aynı sürüm
     file: templates/code-update-bot.yml
     inputs:
       max-mrs: 3

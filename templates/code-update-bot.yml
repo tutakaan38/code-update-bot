@@ -53,7 +53,7 @@ spec:
       default: "ktutak03/code-update-botv2"
       description: Botun GitLab projesi (aynı sunucuda; CI_JOB_TOKEN ile okunur)
     bot-ref:
-      default: "v1.0"
+      default: "v1.0.1"
       description: Botun sürümü (etiket; include'daki ref ile aynı olmalı)
     bot-source:
       default: ""

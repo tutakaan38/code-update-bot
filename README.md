@@ -11,7 +11,7 @@ uv sync
 Ayrıntılı rehber (gereksinimler, LLM, GitHub Action, GitLab CI bileşeni, token izinleri, sık
 hatalar): [`docs/kurulum.md`](docs/kurulum.md). Sürüm notları: [`CHANGELOG.md`](CHANGELOG.md).
 
-## Sonuçlar (v1.0)
+## Sonuçlar (v1.0.1)
 
 8 benchmark projesinde (4 Python + 4 Node) ölçüldü; ayrıntı [`benchmarks/README.md`](benchmarks/README.md).
 
@@ -133,8 +133,13 @@ Botu GitLab'daki gizli kopyaya göndermek (bir kez `git remote add`, her sürüm
 
 ```bash
 git remote add gitlab https://gitlab.com/ktutak03/code-update-botv2.git
-git push gitlab main && git tag v1.0 && git push gitlab v1.0 && git push origin v1.0
+git push gitlab main && git push origin main
+git tag -a v1.0.1 -m "v1.0.1" && git push gitlab v1.0.1 && git push origin v1.0.1
 ```
+
+Gönderilmiş bir etiket taşınmaz (başkaları çekmiş olabilir); her yayın yeni bir sürüm numarası
+alır ve `templates/code-update-bot.yml`'deki `bot-ref` varsayılanı ile örneklerdeki `ref` aynı
+sürüme güncellenir (`tests/test_ci_templates.py` denetler).
 
 ### Adım adım
 

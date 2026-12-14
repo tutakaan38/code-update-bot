@@ -3,9 +3,27 @@
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümler
 [Semantic Versioning](https://semver.org/lang/tr/).
 
-## [1.0.0] - 2026-12-19
+## [1.0.1] - 2026-12-19
 
-İlk sürüm. Python ve Node.js/TypeScript projelerinde kütüphanelerin kırıcı güncellemelerini
+İlk yayın. `v1.0` etiketi 12 Aralık'ta gönderilmişti (aşağıda); gönderilmiş etiket taşınmadığı
+için yayın 1.0.1 olarak yapıldı. 1.0'a göre eklenenler:
+
+- Token işin başında denetlenir: token yoksa ya da **depoya yazma izni yoksa** (GitHub: depo
+  token'ın listesinde değil; GitLab: rol Developer'dan düşük) uzun doğrulamaya girmeden, ne
+  yapılacağını söyleyen bir hata verilir.
+- Kilit dosyası güncellenince risk yeniden hesaplanır; PR/MR başlığındaki özet, etiket ve draft
+  kararı raporla aynı olur.
+- Tip denetimi yapılamadıysa PR/MR açıklaması "tip denetimi geçiyor" demez.
+- PR/MR açıklamasında yerel yol yerine sadece proje adı; rapor tablolarında `|` kaçışı; Node
+  raporunda fast-check.
+- Belgeler: [`docs/kurulum.md`](docs/kurulum.md), README sonuç tablosu, benchmark ölçümü.
+- GitLab bileşeninin `bot-ref` varsayılanı ve örnekler `v1.0.1`.
+
+Aşağıdaki özellik listesi bu yayının tamamını anlatır.
+
+## [1.0.0] - 2026-12-12
+
+İç sürüm (etiketlendi, duyurulmadı). Python ve Node.js/TypeScript projelerinde kütüphanelerin kırıcı güncellemelerini
 bulur, kodu AST seviyesinde düzeltir, projenin testleri ve tip denetleyicisiyle izole bir
 kopyada doğrular ve risk raporuyla GitHub'da PR, GitLab'da MR açar.
 
