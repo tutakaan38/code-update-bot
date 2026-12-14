@@ -506,6 +506,29 @@ def detect_forge(host: str | None, forge: str = "auto") -> str:
     return "github"
 
 
+def _missing_token(forge: str) -> PullRequestError:
+    names = " ya da ".join(TOKEN_VARIABLES[forge])
+    where = ("GitHub Actions'ta otomatik gelir" if forge == "github" else
+             "GitLab CI'da proje erişim token'ını gizli CI/CD değişkeni olarak verin")
+    return PullRequestError(f"{'GitHub' if forge == 'github' else 'GitLab'} token'ı "
+                            f"bulunamadı: {names} ortam değişkenini tanımlayın ({where}).")
+
+
+def require_token(project: Path, forge: str = "auto", remote: str = "origin") -> str:
+    """--pr/--mr için token'ı işin başında denetler (düzeltme ve testler dakikalar sürer; token
+    yoksa en sonda değil hemen hata). Forge'u döner. Git deposu denetimi PR adımındadır."""
+    url = ""
+    try:
+        url = Git(Git.toplevel(project)).run("remote", "get-url", remote, check=False).strip()
+    except PullRequestError:
+        pass
+    parsed = parse_remote(url) if url else None
+    forge = detect_forge(parsed[0] if parsed else None, forge)
+    if not find_token(forge):
+        raise _missing_token(forge)
+    return forge
+
+
 def open_pull_request(project: Path, plan: PullRequestPlan, *, repo: str | None = None,
                       base: str | None = None, remote: str = "origin", force: bool = False,
                       client: GitHubClient | GitLabClient | None = None,
@@ -524,11 +547,7 @@ def open_pull_request(project: Path, plan: PullRequestPlan, *, repo: str | None 
         else detect_forge(host, forge)
     token = token or find_token(forge)
     if client is None and not token:
-        names = " ya da ".join(TOKEN_VARIABLES[forge])
-        where = ("GitHub Actions'ta otomatik gelir" if forge == "github" else
-                 "GitLab CI'da proje erişim token'ını gizli CI/CD değişkeni olarak verin")
-        raise PullRequestError(f"{'GitHub' if forge == 'github' else 'GitLab'} token'ı "
-                               f"bulunamadı: {names} ortam değişkenini tanımlayın ({where}).")
+        raise _missing_token(forge)
     if repo is None and parsed is None:
         raise PullRequestError(f"'{remote}' uzak deposunun adresi okunamadı ({url or 'yok'});"
                                " --repo sahip/ad verin.")

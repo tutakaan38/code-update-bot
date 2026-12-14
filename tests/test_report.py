@@ -251,3 +251,43 @@ def test_codemod_report_secenegi(tmp_path, monkeypatch, capsys):
     assert veri["usages"][0]["file"] == "m.py"
     md = rapor.read_text()
     assert "🟡 **ORTA**" in md and "1 düzeltildi" in md
+
+
+# --- doğrulama döngüsünde eklenen düzeltmeler ve davranış karşılaştırması hataları ---------------
+
+
+def _gecen_sonuc(**kwargs):
+    u = kullanim(DICT, "removed", covered=True)
+    v = {"success": True, "before": calisma(passed=7, outcomes={"t": "passed"}),
+         "after": calisma(passed=7, outcomes={"t": "passed"}),
+         "after_fix": calisma(passed=7, outcomes={"t": "passed"})}
+    fixes = [duzeltme(DICT, "app/m.py", 1)] + kwargs.pop("fixes", [])
+    return sonuc(usages=[u], fixes=fixes, verification=v, **kwargs)
+
+
+def test_temel_durum_dusuk():
+    assert assess(_gecen_sonuc()).level == LOW
+
+
+def test_dogrulamada_eklenen_duzeltme_orta():
+    ek = [duzeltme("pydantic (doğrulama): TS2345 ...", "app/a.py", 3),
+          duzeltme("pydantic (doğrulama): TS2322 ...", "app/a.py", 9),
+          duzeltme("pydantic (doğrulama): TS2339 ...", "app/b.py", 2)]
+    rapor, metin = render(_gecen_sonuc(fixes=ek))
+    assert rapor.level == MEDIUM
+    assert any("2 dosyadaki düzeltme etki analizinin dışında" in r for r in rapor.reasons)
+    assert any(a.startswith("Doğrulama döngüsünde eklenen 2 dosyadaki") and "app/a.py, app/b.py"
+               in a for a in rapor.actions)
+    assert "| Doğrulamadan eklenen düzeltme | 2 dosyada" in metin  # kayıt değil dosya sayısı
+
+
+@pytest.mark.parametrize(("durum", "seviye"), [
+    ("error", MEDIUM), ("same", LOW), ("untestable", LOW), ("nondeterministic", LOW),
+])
+def test_davranis_karsilastirmasi_hatasi(durum, seviye):
+    fark = {"functions": [{"function": "app.f", "file": "app/m.py", "line": 1,
+                           "status": durum, "reason": "eski sürümde yüklenemedi"}]}
+    rapor = assess(_gecen_sonuc(differential=fark))
+    assert rapor.level == seviye
+    assert any("karşılaştırması 1 fonksiyon/değerde yapılamadı" in r
+               for r in rapor.reasons) == (durum == "error")

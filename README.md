@@ -279,7 +279,12 @@ değişkenleri test sürecine geçirilmez.
 
 Risk kuralları açıklanabilir: düzeltilemeyen ve yeni sürümde kırılan kullanımlar, kırık kalan
 testler, düzeltmenin bozduğu testler ve davranış farkları yüksek; olası kullanımlar, testi olmayan
-düzeltmeler, kullanımdan kalkan ama hâlâ çalışan API'ler ve doğrulanmamış düzeltme orta.
+düzeltmeler, kullanımdan kalkan ama hâlâ çalışan API'ler, etki analizinin kaçırdığı ve doğrulama
+döngüsünde eklenen düzeltmeler, hata yüzünden yapılamayan davranış karşılaştırması ve doğrulanmamış
+düzeltme orta.
+
+`--pr` / `--mr` ile token (`GITHUB_TOKEN` / `GITLAB_TOKEN`) işin başında denetlenir: yoksa
+düzeltme ve testler hiç başlamadan hata verilir.
 
 ```bash
 uv run code-update-bot codemod ./proje pydantic 1.10.13 2.5.3 --verify --difftest --report rapor.md

@@ -36,7 +36,13 @@ from .core.cache import ENV_VAR, cache_root
 from .core.changelog import analyze_documents, chunk_text, merge
 from .core.llm import client_from_settings
 from .core.notes import DEFAULT_MAX_CHARS, collect_notes
-from .core.pr import PullRequestError, PullRequestPlan, decide_draft, open_pull_request
+from .core.pr import (
+    PullRequestError,
+    PullRequestPlan,
+    decide_draft,
+    open_pull_request,
+    require_token,
+)
 from .core.risk_report import describe_differences
 from .core.risk_report import load as load_result
 from .core.risk_report import render as render_report
@@ -644,6 +650,8 @@ def _fix(eco, args) -> int:
     project = args.project.resolve()
     if not project.is_dir():
         raise FileNotFoundError(f"Proje klasörü bulunamadı: {project}")
+    if args.pr:
+        require_token(project, args.forge, args.remote)  # yoksa dakikalarca çalışmadan önce
     python = _python_for(args, project)
     # codemod komutunun seçenekleri: fix'te hepsi açık (ayrıntı için codemod --help)
     args.verify, args.difftest = True, not args.no_difftest
@@ -814,6 +822,8 @@ def _auto(eco, args) -> int:
     Bir paketin hatası diğerlerini durdurmaz. Çıkış: --pr ile her paket için PR açıldıysa
     (ya da yapılacak iş yoksa) 0; --pr olmadan her düzeltme doğrulandıysa 0."""
     project = args.project.resolve()
+    if args.pr:
+        require_token(project, args.forge, args.remote)
     deps = eco.detector.find_outdated(project)
     chosen = [d for d in deps if (args.include_minor or d.is_major)
               and (not args.only or d.package in args.only) and d.package not in args.skip]

@@ -342,6 +342,7 @@ def test_fix_pr(depo_fix, tmp_path, monkeypatch, capsys):
     from code_update_bot import cli
 
     proje, komut, origin = depo_fix
+    monkeypatch.setenv("GITHUB_TOKEN", "sahte")  # sahte istemci; token erken denetim için
     gh = SahteGitHub()
     monkeypatch.setattr(cli, "open_pull_request",
                         functools.partial(open_pull_request, client=gh))
@@ -362,6 +363,9 @@ def test_fix_pr(depo_fix, tmp_path, monkeypatch, capsys):
 
 def test_auto_major_paketler_icin_fix(monkeypatch, tmp_path, capsys):
     from code_update_bot import cli
+
+    monkeypatch.setenv("GITHUB_TOKEN", "sahte")
+    monkeypatch.delenv("GITLAB_CI", raising=False)
     from code_update_bot.ecosystems import ECOSYSTEMS
     from code_update_bot.models import OutdatedDependency
 
@@ -397,6 +401,9 @@ def test_auto_major_paketler_icin_fix(monkeypatch, tmp_path, capsys):
 
 def test_auto_pr_acildiysa_basarili(monkeypatch, tmp_path, capsys):
     from code_update_bot import cli
+
+    monkeypatch.setenv("GITHUB_TOKEN", "sahte")
+    monkeypatch.delenv("GITLAB_CI", raising=False)
     from code_update_bot.ecosystems import ECOSYSTEMS
     from code_update_bot.models import OutdatedDependency
 
@@ -498,3 +505,72 @@ def test_github_etiket_kaldirma_404_yok_sayilir():
     GitHubClient("t", opener=ac).remove_labels("kaan/proje", 5, ["risk: high", "risk: medium"])
     assert [r.get_method() for r in istekler] == ["DELETE", "DELETE"]
     assert istekler[1].full_url.endswith("/repos/kaan/proje/issues/5/labels/risk%3A%20medium")
+
+
+# ---------------------------------------------------------------------------
+# Token işin başında denetlenir
+# ---------------------------------------------------------------------------
+
+
+def _token_yok(monkeypatch):
+    for ad in ("GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN", "GITLAB_CI"):
+        monkeypatch.delenv(ad, raising=False)
+
+
+def test_fix_token_yoksa_hemen_durur(depo_fix, tmp_path, monkeypatch, capsys):
+    from code_update_bot import cli
+    from code_update_bot.ecosystems import ECOSYSTEMS
+
+    _token_yok(monkeypatch)
+    _, komut, _ = depo_fix
+
+    def calismamali(*a, **kw):
+        raise AssertionError("token yokken düzeltme başlamamalı")
+
+    # Token denetiminden hemen sonraki adımlar (komut --from/--changes verdiği için diff ve
+    # sürüm bulma zaten çalışmaz)
+    monkeypatch.setattr(cli, "_python_for", calismamali)
+    monkeypatch.setattr(cli, "_load_changes", calismamali)
+    for eco in ECOSYSTEMS.values():
+        monkeypatch.setattr(eco.differ, "diff", calismamali)
+    kod = cli.main([*komut, "--output-dir", str(tmp_path / "c"), "--pr"])
+    ekran = capsys.readouterr().out
+    assert kod == 1
+    assert "GITHUB_TOKEN" in ekran
+    assert not (tmp_path / "c").exists()
+
+
+def test_auto_token_yoksa_hemen_durur(monkeypatch, tmp_path, capsys):
+    from code_update_bot import cli
+    from code_update_bot.ecosystems import ECOSYSTEMS
+
+    _token_yok(monkeypatch)
+    eco = ECOSYSTEMS["node"]
+
+    def calismamali(project):
+        raise AssertionError("token yokken bağımlılıklar taranmamalı")
+
+    monkeypatch.setattr(eco.detector, "find_outdated", calismamali)
+    (tmp_path / "package.json").write_text("{}")
+    assert cli.main(["auto", str(tmp_path), "--mr", "--forge", "gitlab"]) == 1
+    assert "GITLAB_TOKEN" in capsys.readouterr().out
+
+
+def test_token_denetimi_forge_u_adresten_bulur(depo, monkeypatch):
+    from code_update_bot.core.pr import require_token
+
+    _token_yok(monkeypatch)
+    _, proje = depo
+    git(proje, "remote", "set-url", "origin", "https://gitlab.sirket.com:8443/g/p.git")
+    with pytest.raises(PullRequestError, match="GITLAB_TOKEN"):
+        require_token(proje)
+    monkeypatch.setenv("GITLAB_TOKEN", "glpat-x")
+    assert require_token(proje) == "gitlab"
+
+
+def test_token_denetimi_git_deposu_disinda(tmp_path, monkeypatch):
+    from code_update_bot.core.pr import require_token
+
+    _token_yok(monkeypatch)
+    monkeypatch.setenv("GITHUB_TOKEN", "x")
+    assert require_token(tmp_path) == "github"  # git denetimi PR adımında

@@ -195,6 +195,20 @@ def assess(data: dict) -> RiskReport:
             [f"{function.get('file')}:{function.get('line')}"]))
         report.behavior_diffs.append(function.get("function", ""))
 
+    errors = [f for f in differential.get("functions", []) if f.get("status") == "error"]
+    if errors:
+        text = (f"Davranış karşılaştırması {len(errors)} fonksiyon/değerde yapılamadı (hata): "
+                "sessiz davranış farkı denenmedi.")
+        reasons.append((RiskLevel.MEDIUM, text))
+
+    # Etki analizinin kaçırdığı, doğrulama döngüsünde (çoğunlukla LLM) eklenen düzeltmeler:
+    # satır bazında kapsam ölçülmedi, sadece testlerin çalıştırdığı kadarı denendi
+    extra = verification_fix_files(data)
+    if extra:
+        text = (f"{len(extra)} dosyadaki düzeltme etki analizinin dışında, doğrulama "
+                "döngüsünde eklendi; testlerin kapsamadığı kısmı denenmedi.")
+        reasons.append((RiskLevel.MEDIUM, text))
+
     # Bağımlılık dosyası
     dependencies = data.get("dependencies") or {}
     if dependencies.get("manual"):
@@ -255,6 +269,12 @@ def _test_error(after: dict, test: str) -> str:
 def _test_location(after: dict, test: str) -> str:
     frames = (after.get("frames") or {}).get(test) or []
     return f"{frames[-1][0]}:{frames[-1][1]}" if frames else ""
+
+
+def verification_fix_files(data: dict) -> list[str]:
+    """Doğrulama döngüsünde eklenen düzeltmelerin dosyaları (sırayla, tekrarsız)."""
+    return list(dict.fromkeys(f.get("file", "") for f in data.get("fixes") or []
+                              if "(doğrulama)" in f.get("symbol", "")))
 
 
 def _reasons(report: RiskReport, rows: list[dict], extra: list) -> list[str]:
@@ -327,6 +347,11 @@ def _actions(report: RiskReport, rows: list[dict], data: dict) -> list[str]:
         places = [f"{r['usage']['file']}:{r['usage']['line']}" for r in uncovered]
         actions.append(f"Testi olmayan {len(places)} düzeltilmiş satırı gözden geçir: "
                        f"{', '.join(places[:5])}{_more(places, 5)}")
+    extra = verification_fix_files(data)
+    if extra:
+        actions.append(f"Doğrulama döngüsünde eklenen {len(extra)} dosyadaki düzeltmeyi gözden "
+                       f"geçir (hata yakalama, dönüş değerleri): "
+                       f"{', '.join(extra[:5])}{_more(extra, 5)}")
     generated = data.get("generated_tests") or {}
     if generated.get("file"):
         where = "eklendi" if generated.get("applied") else "eklenmeli"
@@ -364,7 +389,7 @@ def to_markdown(report: RiskReport, data: dict | None = None) -> str:
               f"| Etkilenen yer | {len(rows)} kullanım, {len(files)} dosya |",
               "| Durum | " + (", ".join(f"{n} {STATUS_TEXT[s]}" for s, n in counts.most_common())
                              or "-") + " |"]
-    extra_fixes = [f for f in data.get("fixes") or [] if "(doğrulama)" in f.get("symbol", "")]
+    extra_fixes = verification_fix_files(data)
     if extra_fixes:
         lines.append(f"| Doğrulamadan eklenen düzeltme | {len(extra_fixes)} dosyada "
                      "(etki analizinin kaçırdığı yerler) |")
@@ -477,7 +502,9 @@ def to_markdown(report: RiskReport, data: dict | None = None) -> str:
               ("- **Davranış karşılaştırması:** etkilenen saf fonksiyon ve sınıflar aynı "
                f"girdilerle ({'fast-check' if node else 'Hypothesis'}) iki sürümde çağrılır."),
               ("- **Risk:** otomatik düzeltilemeyen veya kırılan her şey yüksek; olası "
-              "kullanımlar, testi olmayan düzeltmeler ve doğrulanmamış düzeltme orta."),
+              "kullanımlar, testi olmayan düzeltmeler, doğrulama döngüsünde eklenen "
+              "düzeltmeler, yapılamayan davranış karşılaştırması ve doğrulanmamış düzeltme "
+              "orta."),
               ""]
     return "\n".join(lines)
 

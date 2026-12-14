@@ -191,11 +191,12 @@ def test_fix_mr(depo_fix, tmp_path, monkeypatch, capsys):  # noqa: F811
     from code_update_bot import cli
 
     _, komut, origin = depo_fix
+    monkeypatch.setenv("GITLAB_TOKEN", "sahte")  # sahte istemci; token erken denetim için
     gl = SahteGitLab()
     monkeypatch.setattr(cli, "open_pull_request",
                         functools.partial(open_pull_request, client=gl))
-    kod = cli.main([*komut, "--output-dir", str(tmp_path / "c"), "--mr", "--repo",
-                    "ktutak03/proje"])
+    kod = cli.main([*komut, "--output-dir", str(tmp_path / "c"), "--mr", "--forge", "gitlab",
+                    "--repo", "ktutak03/proje"])
     ekran = capsys.readouterr().out
     assert kod == 0, ekran
     assert "MR açıldı (draft): https://gitlab.com/ktutak03/proje/-/merge_requests/3" in ekran
