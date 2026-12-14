@@ -8,6 +8,33 @@ Python ve Node.js projelerinde kütüphanelerin kırıcı güncellemelerini bula
 uv sync
 ```
 
+Ayrıntılı rehber (gereksinimler, LLM, GitHub Action, GitLab CI bileşeni, token izinleri, sık
+hatalar): [`docs/kurulum.md`](docs/kurulum.md). Sürüm notları: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Sonuçlar (v1.0)
+
+8 benchmark projesinde (4 Python + 4 Node) ölçüldü; ayrıntı [`benchmarks/README.md`](benchmarks/README.md).
+
+| Ölçüt | Hedef | Sonuç |
+|---|---|---|
+| Etkilenen kullanım noktalarını bulma (recall) | Python ≥ %90, Node ≥ %85 | Python **%95,8** ✅, Node **%77,3** ❌ (bkz. bilinen sınırlar) |
+| Diferansiyel testle yakalanan davranış değişikliği | ≥ 3 | **3** ✅ (openapi-python-client; testler yakalamıyor) |
+| Uçtan uca çalışan proje | ≥ 8 | **8/8** ✅ (`fix --pr` sonuna kadar) |
+| CI'dan ilk seferde geçen PR/MR | ≥ %50 | ölçülüyor |
+
+Gerçek fork'larda açılan PR/MR'lar (bot LLM'li çalıştı):
+
+| Proje | Yükseltme | Doğrulama | Risk | PR / MR |
+|---|---|---|---|---|
+| agent-viewer | express 4.22.3 → 5.2.1 | ✅ 424/424 test, 21 test düzeldi | DÜŞÜK | [PR #1](https://github.com/tutakaan38/Agent-Viewer/pull/1) |
+| job-radar | express 4.22.3 → 5.3.0 | ✅ 184/184 test, 16 test düzeldi | DÜŞÜK | [PR #1](https://github.com/tutakaan38/job-radar/pull/1) |
+| opencommit | openai 3.3.0 → 4.56.0 | ✅ 45/45 kullanım, tsc 18 hata giderildi | ORTA (PR) / DÜŞÜK (MR, kilit dosyası güncellendi) | [PR #1](https://github.com/tutakaan38/opencommit/pull/1), [MR !1](https://gitlab.com/ktutak03/opencommit/-/merge_requests/1) |
+| pydantic-yaml | pydantic 1.10.13 → 2.5.3 | ❌ 10 test düzeldi, 2 kırık | YÜKSEK (draft) | [PR #1](https://github.com/tutakaan38/pydantic-yaml/pull/1) |
+| sqlalchemy-mixins | SQLAlchemy 1.4.52 → 2.0.25 | ❌ 8 test düzeldi, 14 kırık | YÜKSEK (draft) | [PR #1](https://github.com/tutakaan38/sqlalchemy-mixins/pull/1) |
+
+openapi-python-client, flask-sqlalchemy ve llamaindex-ts'te `fix --pr` uçtan uca çalıştırıldı
+(yerel uzak depo, LLM'siz); gerçek fork PR'ları eklenecek.
+
 ## Kullanım
 
 ### Tek komutla (uçtan uca)

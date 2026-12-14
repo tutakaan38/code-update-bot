@@ -565,7 +565,63 @@ def test_token_denetimi_forge_u_adresten_bulur(depo, monkeypatch):
     with pytest.raises(PullRequestError, match="GITLAB_TOKEN"):
         require_token(proje)
     monkeypatch.setenv("GITLAB_TOKEN", "glpat-x")
-    assert require_token(proje) == "gitlab"
+
+    def ag_yok(request, timeout):
+        raise urllib.error.URLError("ağ yok")
+
+    assert require_token(proje, opener=ag_yok) == "gitlab"  # ağ yoksa erişim denetimi atlanır
+
+
+def _cevaplayan(status, body):
+    class Cevap(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    istekler = []
+
+    def ac(request, timeout):
+        istekler.append(request.full_url)
+        if status != 200:
+            raise urllib.error.HTTPError(request.full_url, status, "x", {},
+                                         io.BytesIO(b'{"message":"Not Found"}'))
+        return Cevap(json.dumps(body).encode())
+
+    return ac, istekler
+
+
+def test_erisim_denetimi_github():
+    from code_update_bot.core.pr import check_access
+
+    ac, istekler = _cevaplayan(404, None)
+    with pytest.raises(PullRequestError, match=r"erişemiyor \(404\).*Repository access"):
+        check_access("github", "github.com", "tutakaan38/job-radar", "t", ac)
+    assert istekler == ["https://api.github.com/repos/tutakaan38/job-radar"]
+    ac, _ = _cevaplayan(200, {"permissions": {"push": False, "pull": True}})
+    with pytest.raises(PullRequestError, match="yazma izni yok"):
+        check_access("github", "github.com", "k/p", "t", ac)
+    ac, _ = _cevaplayan(200, {"permissions": {"push": True}})
+    check_access("github", "github.com", "k/p", "t", ac)  # hata yok
+    ac, _ = _cevaplayan(502, None)
+    check_access("github", "github.com", "k/p", "t", ac)  # sunucu hatası: atlanır
+
+
+def test_erisim_denetimi_gitlab_rolu():
+    from code_update_bot.core.pr import check_access
+
+    guest = {"permissions": {"project_access": {"access_level": 10}, "group_access": None}}
+    ac, istekler = _cevaplayan(200, guest)
+    with pytest.raises(PullRequestError, match="Guest/Reporter"):
+        check_access("gitlab", "gitlab.com", "ktutak03/opencommit", "t", ac)
+    assert istekler == ["https://gitlab.com/api/v4/projects/ktutak03%2Fopencommit"]
+    gelistirici = {"permissions": {"project_access": None, "group_access": {"access_level": 30}}}
+    ac, _ = _cevaplayan(200, gelistirici)
+    check_access("gitlab", "gitlab.com", "g/p", "t", ac)
+    ac, _ = _cevaplayan(401, None)
+    with pytest.raises(PullRequestError, match="projesine erişemiyor"):
+        check_access("gitlab", "gitlab.com", "g/p", "t", ac)
 
 
 def test_token_denetimi_git_deposu_disinda(tmp_path, monkeypatch):
@@ -574,3 +630,10 @@ def test_token_denetimi_git_deposu_disinda(tmp_path, monkeypatch):
     _token_yok(monkeypatch)
     monkeypatch.setenv("GITHUB_TOKEN", "x")
     assert require_token(tmp_path) == "github"  # git denetimi PR adımında
+
+
+def test_tip_denetimi_yapilamadiysa_aciklamada_yazar():
+    p = plan()
+    p.typecheck_skipped = True
+    assert "✅ testler geçiyor (⚠️ tip denetimi yapılamadı)" in build_body(p)
+    assert "testler ve tip denetimi geçiyor" in build_body(plan())

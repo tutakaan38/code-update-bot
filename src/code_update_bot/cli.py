@@ -651,7 +651,7 @@ def _fix(eco, args) -> int:
     if not project.is_dir():
         raise FileNotFoundError(f"Proje klasörü bulunamadı: {project}")
     if args.pr:
-        require_token(project, args.forge, args.remote)  # yoksa dakikalarca çalışmadan önce
+        require_token(project, args.forge, args.remote, args.repo)  # dakikalarca çalışmadan önce
     python = _python_for(args, project)
     # codemod komutunun seçenekleri: fix'te hepsi açık (ayrıntı için codemod --help)
     args.verify, args.difftest = True, not args.no_difftest
@@ -781,6 +781,8 @@ def _fix(eco, args) -> int:
             args.package, args.old, args.new, pr_files, report_for, report.level.value, verified,
             draft=decide_draft(report.level.value, verified, args.draft),
             labels=["dependencies", "code-update-bot", f"risk: {report.level.value}"],
+            typecheck_skipped=bool(run.verification and
+                                   str(run.verification.typecheck).startswith("atlandı")),
             lock=None if args.no_lock or eco.lockfile is None else
             (lambda folder: eco.lockfile(folder, args.package, args.new)))
         try:
@@ -823,7 +825,7 @@ def _auto(eco, args) -> int:
     (ya da yapılacak iş yoksa) 0; --pr olmadan her düzeltme doğrulandıysa 0."""
     project = args.project.resolve()
     if args.pr:
-        require_token(project, args.forge, args.remote)
+        require_token(project, args.forge, args.remote, args.repo)
     deps = eco.detector.find_outdated(project)
     chosen = [d for d in deps if (args.include_minor or d.is_major)
               and (not args.only or d.package in args.only) and d.package not in args.skip]

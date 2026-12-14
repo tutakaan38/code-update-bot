@@ -395,3 +395,58 @@ konmadan kaldırıldıysa reddet" kuralı, pydantic geçişindeki değişiklikle
 2. **Önceden toplanamayan testler "bozulan" sayılıyordu** (pydantic-yaml): düzeltmesiz çalıştırmada test modülleri import edilemediği için test adları yoktu. Düzeltmeden sonra ilk kez çalışan testlerden başarısız olanlar "düzeltmenin bozduğu" sayıldı ve döngü ilerleme gösteren 3. denemeyi bırakıp 1. denemeyi seçti. Artık modülü daha önce toplanamamış testler "hâlâ kırık" ya da "düzelen" sayılıyor.
 
 Ayrıca doğrulama birimlerinin talimatları (ilk token, arama kalıbı) 600 karakterlik açıklama alanında kesiliyordu; ayrı bir istem bloğuna taşındı.
+
+## v1.0 ölçümü ve uçtan uca PR/MR denemesi (11–14 Aralık 2026)
+
+### Etki analizi (`measure.py`, 14 Aralık)
+
+| Proje | Ekosistem | recall | precision | madde |
+|---|---|---|---|---|
+| pydantic-yaml | Python | %97,8 | %100 | 45/46 |
+| openapi-python-client | Python | %96,9 | %99,6 | 249/257 |
+| flask-sqlalchemy | Python | %92,3 | %17,1 | 12/13 |
+| sqlalchemy-mixins | Python | %90,3 | %57,0 | 56/62 |
+| **Python toplam** | | **%95,8** | | 362/378 |
+| opencommit | Node | %100 | %100 | 44/44 |
+| job-radar | Node | %100 | %100 | 1/1 |
+| llamaindex-ts | Node | %50 | %100 | 12/24 |
+| agent-viewer | Node | %17 | %100 | 1/6 |
+| **Node toplam** | | **%77,3** | | 58/75 |
+
+Node hedefi (≥ %85) tutmadı. Kaçırılan 17 maddenin hepsi tiplerde görünmüyor:
+
+- agent-viewer'da 5: express 5'in `req.body`, hata işleyici, `app.listen` geri çağırması ve
+  sorgu ayrıştırıcısı davranış değişiklikleri. Bunlar sadece sürüm notlarından (LLM, `--notes`)
+  ya da yeni bilinen kurallardan (`node/known.py`) bulunabilir.
+- llamaindex-ts'te 12: `response: any` üzerinden akış okuması, yanıt biçimi
+  (`response.data.choices`) ve `export * from "openai"`.
+
+### `fix --pr` uçtan uca (8 proje)
+
+**Gerçek fork'lar, kullanıcının makinesinde, LLM'li:**
+
+| Proje | Doğrulama | Risk | Draft | PR / MR |
+|---|---|---|---|---|
+| agent-viewer | ✅ 424 test geçiyor, 21 düzeldi | DÜŞÜK | hayır | tutakaan38/Agent-Viewer#1 |
+| job-radar | ✅ 184 test geçiyor, 16 düzeldi | DÜŞÜK | hayır | tutakaan38/job-radar#1 |
+| opencommit | ✅ 45/45 kullanım, 3. denemede | ORTA / DÜŞÜK | hayır | tutakaan38/opencommit#1, ktutak03/opencommit!1 |
+| pydantic-yaml | ❌ 10 düzeldi, 2 kırık | YÜKSEK | evet | tutakaan38/pydantic-yaml#1 |
+| sqlalchemy-mixins | ❌ 8 düzeldi, 14 kırık | YÜKSEK | evet | tutakaan38/sqlalchemy-mixins#1 |
+
+**Yerel uzak depo + sahte GitHub API, LLM'siz (14 Aralık):** Bu çalıştırmalarda bütün akış
+sonuna kadar çalıştı: commit, push, PR, etiketler ve kilit dosyası.
+
+| Proje | Doğrulama | Risk | Not |
+|---|---|---|---|
+| openapi-python-client | ❌ (LLM birimleri yok) | YÜKSEK, draft | 36 dosya; `poetry.lock` güncellenmedi (not düşüldü); eski ortamda proje derlenemediği için diferansiyel test yapılamadı |
+| flask-sqlalchemy | ❌ 68 kırık | YÜKSEK, draft | `sqlalchemy.__all__` kaldırıldı (`__init__.py:112`): ilk kırılma bütün testleri düşürüyor; LLM birimleri gerekli |
+| llamaindex-ts | ✅ (tip denetimi yapılamadı) | YÜKSEK, draft | Pakette TypeScript kurulu değil: PR açıklamasına "tip denetimi yapılamadı" yazılıyor (bu deneme sırasında eklendi); `pnpm-lock.yaml` güncellendi |
+
+Bu denemeler sırasında düzeltilenler:
+
+- Kilit dosyası güncellenince risk yeniden hesaplanır. Açıklamanın başlığı ve etiket artık
+  raporla aynı (ör. job-radar'da ORTA → DÜŞÜK).
+- PR açıklamasındaki "Değişen dosya" sayısına kilit dosyası da dahil.
+- Node raporunda davranış karşılaştırması aracı "fast-check" olarak yazılıyor (Hypothesis değil).
+- Token işin başında **depoya yazma izni** için de denetleniyor. Gerçek denemelerdeki iki hata
+  bundan çıktı: yanlış token (GitHub 403) ve Guest rolündeki GitLab token'ı.

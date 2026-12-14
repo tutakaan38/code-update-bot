@@ -79,6 +79,7 @@ class PullRequestPlan:
     # Kilit dosyasını güncelleyen işlev (worktree'deki proje klasörü -> (dosyalar, not))
     lock: Callable[[Path], tuple[list[Path], str]] | None = None
     notes: list[str] = field(default_factory=list)  # PR açıklamasına eklenir
+    typecheck_skipped: bool = False  # tip denetleyicisi çalıştırılamadı
     updated_locks: list[str] = field(default_factory=list)  # güncellenen kilit dosyası adları
 
     def report_text(self) -> str:
@@ -120,6 +121,9 @@ def build_body(plan: PullRequestPlan, extra_notes: list[str] | None = None,
     report = plan.report_text()
     status = {True: "✅ testler ve tip denetimi geçiyor", False: "❌ doğrulanamadı",
               None: "⚠️ doğrulama yapılmadı"}[plan.verified]
+    if plan.verified and plan.typecheck_skipped:
+        # ör. monorepo paketinde TypeScript kurulu değil: sadece testler denetlendi
+        status = "✅ testler geçiyor (⚠️ tip denetimi yapılamadı)"
     head = [
         MARKER.format(package=plan.package),
         f"## {plan.package} {plan.old_version} → {plan.new_version}",
@@ -514,9 +518,11 @@ def _missing_token(forge: str) -> PullRequestError:
                             f"bulunamadı: {names} ortam değişkenini tanımlayın ({where}).")
 
 
-def require_token(project: Path, forge: str = "auto", remote: str = "origin") -> str:
+def require_token(project: Path, forge: str = "auto", remote: str = "origin",
+                  repo: str | None = None, opener: Callable | None = None) -> str:
     """--pr/--mr için token'ı işin başında denetler (düzeltme ve testler dakikalar sürer; token
-    yoksa en sonda değil hemen hata). Forge'u döner. Git deposu denetimi PR adımındadır."""
+    yoksa ya da depoya yazamıyorsa en sonda değil hemen hata). Forge'u döner. Git deposu
+    denetimi PR adımındadır."""
     url = ""
     try:
         url = Git(Git.toplevel(project)).run("remote", "get-url", remote, check=False).strip()
@@ -524,9 +530,60 @@ def require_token(project: Path, forge: str = "auto", remote: str = "origin") ->
         pass
     parsed = parse_remote(url) if url else None
     forge = detect_forge(parsed[0] if parsed else None, forge)
-    if not find_token(forge):
+    token = find_token(forge)
+    if not token:
         raise _missing_token(forge)
+    if parsed is not None:
+        if repo is None and forge == "gitlab":
+            repo = os.environ.get("CI_PROJECT_PATH") or None
+        host, repo = split_server(parsed[0], parsed[1], repo)
+        check_access(forge, host, repo, token, opener)
     return forge
+
+
+GITLAB_DEVELOPER = 30  # GitLab erişim seviyesi: Developer (push yapabilen en düşük rol)
+
+
+def check_access(forge: str, host: str, repo: str, token: str,
+                 opener: Callable | None = None) -> None:
+    """Token'ın depoya yazabildiğini API'den denetler. Gerçek denemelerde en sık hata buydu:
+    yanlış token (depo listesinde yok, GitHub 403 'Permission denied') ve Guest rolündeki
+    GitLab token'ı ('not allowed to push'). Ağ yoksa ya da sunucu cevap vermiyorsa denetim
+    atlanır (asıl push zaten hatayı söyler)."""
+    try:
+        if forge == "gitlab":
+            api = os.environ.get("CI_API_V4_URL") or f"https://{host}/api/v4"
+            info = GitLabClient(token, api, opener).repository(repo)
+            access = info.get("permissions") or {}
+            levels = [(access.get(k) or {}).get("access_level") or 0
+                      for k in ("project_access", "group_access")]
+            if access and max(levels) < GITLAB_DEVELOPER:
+                raise PullRequestError(
+                    f"GitLab token'ının '{repo}' projesinde dal gönderme yetkisi yok (rol "
+                    f"Developer'dan düşük, ör. Guest/Reporter). Rolü Developer olan ve api + "
+                    f"write_repository kapsamlı yeni bir token oluşturun.")
+        else:
+            api = os.environ.get("GITHUB_API_URL") or (
+                API_URL if host == "github.com" else f"https://{host}/api/v3")
+            info = GitHubClient(token, api, opener).repository(repo)
+            if (info.get("permissions") or {}).get("push") is False:
+                raise PullRequestError(
+                    f"GitHub token'ının '{repo}' deposuna yazma izni yok (Contents: Read and "
+                    f"write gerekli).")
+    except (GitHubError, GitLabError) as e:
+        if e.status in (401, 403, 404):
+            where = ("token'ın sayfasında Repository access listesine bu depoyu ekleyip "
+                     "Update'e basın; doğru token'ı girdiğinizden emin olun "
+                     "(echo \"${GITHUB_TOKEN:0:11}\")") if forge == "github" else \
+                ("token'ın bu projeye ait olduğundan ve süresinin dolmadığından emin olun")
+            raise PullRequestError(
+                f"Token '{repo}' {'deposuna' if forge == 'github' else 'projesine'} erişemiyor "
+                f"({e.status}): {where}.") from e
+        # 5xx vb.: denetim atlanır
+    except PullRequestError as e:
+        if "ulaşılamadı" in str(e):
+            return  # ağ yok: denetim atlanır
+        raise
 
 
 def open_pull_request(project: Path, plan: PullRequestPlan, *, repo: str | None = None,
