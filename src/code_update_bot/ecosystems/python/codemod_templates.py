@@ -8,6 +8,8 @@ Bazı değişiklikler o kadar düzenli ki LLM'e sormak hem gereksiz masraf hem g
                                            -> from pydantic.deprecated.parse import load_file
   bilinen geçiş    kütüphanenin geçiş rehberindeki kalıp (KNOWN): pydantic v1 `class Config:`
                    -> v2 `model_config = ConfigDict(...)` (bump-pydantic kıyasında bulundu)
+  modül __all__    kaldırılmış `modül.__all__` -> `dir(modül)`'deki genel adlar
+                   (SQLAlchemy 2.0; flask-sqlalchemy'de bütün testleri düşüren satır)
 
 Şablonlar da LLM'in yazdığı codemod'larla AYNI biçimde Python kodu üretir ve aynı yoldan geçer
 (güvenlik denetimi, ayrı süreç, kapsam denetimi, önbellek). Tek fark kodu kimin yazdığı.
@@ -19,7 +21,7 @@ from dataclasses import dataclass
 
 from ...models import Change, ChangeKind, Usage
 
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
 
 
 @dataclass
@@ -198,6 +200,41 @@ class _Indent(cst.CSTTransformer):
             last_line=cst.SimpleWhitespace(updated_node.last_line.value + "    "))
 '''
 
+MODULE_ALL = '''\
+class Codemod(TargetedTransformer):
+    """modül.__all__ kaldırıldı -> genel adlar (hazır şablon: module_all v{version}).
+
+    SQLAlchemy 2.0'da `sqlalchemy.__all__` ve `sqlalchemy.orm.__all__` kaldırıldı;
+    flask-sqlalchemy gibi projeler bu listeyle modülün adlarını kopyalar. `X.__all__` ->
+    modülün genel, alt modül olmayan adları:
+        [_n for _n in dir(X) if not _n.startswith("_")
+         and type(getattr(X, _n)).__name__ != "module"]
+    Alt modüller hariç tutulur: __all__ onları içermezdi ve `engine` gibi bir alt modül adı,
+    projedeki aynı adlı özelliği (flask-sqlalchemy: SQLAlchemy.engine) tetiklerdi.
+    """
+
+    def leave_Attribute(self, original_node, updated_node):
+        if original_node.attr.value != "__all__" or not self.is_target(original_node):
+            return updated_node
+        module = updated_node.value
+        name = cst.Name("_n")
+        public = cst.UnaryOperation(operator=cst.Not(), expression=cst.Call(
+            func=cst.Attribute(value=name, attr=cst.Name("startswith")),
+            args=[cst.Arg(cst.SimpleString('"_"'))]))
+        kind = cst.Attribute(value=cst.Call(func=cst.Name("type"), args=[cst.Arg(cst.Call(
+            func=cst.Name("getattr"), args=[cst.Arg(module), cst.Arg(name)]))]),
+            attr=cst.Name("__name__"))
+        not_module = cst.Comparison(left=kind, comparisons=[cst.ComparisonTarget(
+            operator=cst.NotEqual(), comparator=cst.SimpleString('"module"'))])
+        return cst.ListComp(
+            elt=name,
+            for_in=cst.CompFor(
+                target=name,
+                iter=cst.Call(func=cst.Name("dir"), args=[cst.Arg(module)]),
+                ifs=[cst.CompIf(test=cst.BooleanOperation(
+                    left=public, operator=cst.And(), right=not_module))]))
+'''
+
 # Kütüphanenin geçiş rehberinden bilinen, ad/modül değişikliği olmayan kalıplar
 KNOWN = {
     "pydantic.main.BaseModel.Config": ("config_dict", frozenset({"override"}), CONFIG_DICT),
@@ -209,6 +246,9 @@ def choose_template(change: Change) -> Template | None:
     if change.symbol in KNOWN:
         name, vias, code = KNOWN[change.symbol]
         return Template(name, vias, code.format(version=TEMPLATE_VERSION))
+    if change.kind == ChangeKind.REMOVED and change.symbol.endswith(".__all__"):
+        return Template("module_all", frozenset({"attribute", "reference"}),
+                        MODULE_ALL.format(version=TEMPLATE_VERSION))
     if change.kind not in (ChangeKind.RENAMED, ChangeKind.DEPRECATED) or not change.new_symbol:
         return None
     old_parent, old_name = _split(change.symbol)

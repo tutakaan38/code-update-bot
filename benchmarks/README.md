@@ -450,3 +450,11 @@ Bu denemeler sırasında düzeltilenler:
 - Node raporunda davranış karşılaştırması aracı "fast-check" olarak yazılıyor (Hypothesis değil).
 - Token işin başında **depoya yazma izni** için de denetleniyor. Gerçek denemelerdeki iki hata
   bundan çıktı: yanlış token (GitHub 403) ve Guest rolündeki GitLab token'ı.
+
+### En çok hata veren noktalar (14 Aralık)
+
+| Proje | Sorun | Düzeltme | Sonuç |
+|---|---|---|---|
+| flask-sqlalchemy | `sqlalchemy.__all__` kaldırıldı; `_include_sqlalchemy` ilk satırda bütün testleri düşürüyordu (68 kırık) | Hazır şablon `module_all`: `dir(modül)`'deki genel, alt modül olmayan adlar (alt modüller dahil edilince `SQLAlchemy.engine` özelliği tetikleniyordu) | İlk kırılma LLM'siz düzeliyor. Bir sonraki kırılma (`obj.relation`: `sqlalchemy.orm.relation` kaldırıldı, dinamik öznitelik) doğrulama döngüsünde LLM ile ele alınır |
+| sqlalchemy-mixins | LLM, eksik kök sınıfı `sys._getframe` ile yığından arayan ~800 karakterlik satırlar yazmıştı. Her segmente aynı strateji verildiği için 14 test "Loader strategies ... conflict" ile kırık | Okunabilirlik denetimi (yığın incelemesi ve 200 karakteri aşan yeni satırlar reddedilir, hata LLM'e döner) + istemde SQLAlchemy noktalı yol kuralı (`defaultload` ara segmentler) | LLM'li yeniden çalıştırmayla ölçülecek (istem sürümü 4) |
+| pydantic-yaml | 2 kırık test: testler pydantic 1'e özgü hata türünü bekliyor (`JSONDecodeError`, SecretStr doğrulaması) | Düzeltilmedi: test dosyaları doğrulama düzeltmeleriyle değiştirilmez; elle güncellenmeli | Bilinen sınır |

@@ -51,8 +51,15 @@ from .repair import (
     problem_feedback,
 )
 
-PROMPT_VERSION = 3  # 2: 'yerine bir şey yoksa reddet' kuralı kaldırıldı; red sorgulanıyor
+PROMPT_VERSION = 4  # 2: 'yerine bir şey yoksa reddet' kuralı kaldırıldı; red sorgulanıyor
 #                    3: doğrulama codemod'ları test dosyalarını değiştiremez
+#                    4: okunabilir çıktı kuralı (yığın incelemesi / dev tek satır yok) ve
+#                       SQLAlchemy noktalı yükleyici yolları (sqlalchemy-mixins'te 14 test)
+MAX_NEW_LINE_CHARS = 200  # codemod'un ürettiği yeni bir satır bundan uzunsa reddedilir
+# Çağrı yığınını inceleyen kod: LLM, hedef dışına çıkamayınca eksik bilgiyi (ör. kök model
+# sınıfı) yığından "bulmaya" çalışıyordu (sqlalchemy-mixins eagerload.py: sys._getframe)
+FRAME_TRICKS = ("_getframe", "currentframe(", ".f_back", ".f_locals", ".f_globals",
+                "inspect.stack(")
 MAX_ATTEMPTS = 2  # ilk deneme + öz-test hatasıyla bir düzeltme
 MAX_REPAIRS = 6  # doğrulama döngüsünün bir turunda en fazla kaç birim için LLM'e sorulur
 MAX_PATTERN_CHARS = 300  # LLM'in arama kalıbı (aşırı geri izlemeye karşı kısa tutulur)
@@ -99,6 +106,11 @@ file/OS/network access, no eval/exec/getattr/open, no dunder attributes except _
 - Keep the user's formatting: prefer updated_node.with_changes(...). cst.parse_expression and \
 cst.parse_statement are fine for new fragments.
 - The codemod must handle every usage shown and other usages of the same API written the same way.
+- The rewritten user code must read like code a maintainer would write: no call-stack \
+inspection (sys._getframe, inspect.currentframe, f_locals/f_globals), no chains of nested \
+lambdas or reduce one-liners; every new line at most {max_line} characters. If information is \
+missing at the target (e.g. the root model class), use what the surrounding code has (a `cls` \
+parameter, the model in the query) or set can_fix=false.
 
 "Replacement: not stated" only means the API diff did not detect one. Find the \
 replacement yourself from the library's migration guide and from the code shown, for example:
@@ -106,6 +118,11 @@ replacement yourself from the library's migration guide and from the code shown,
 - pydantic `Field("header", const=True)` on `x: str` -> annotate `x: Literal["header"]` and drop \
 `const=True` (the value is in the code)
 - SQLAlchemy `joinedload("rel")` -> `joinedload(Model.rel)` when the model is visible in the code
+- SQLAlchemy dotted string paths: in 1.x `joinedload("a.b")` applied the strategy ONLY to the \
+last segment. In 2.0 chain attributes and use `defaultload` for every segment except the last: \
+`defaultload(Root.a).joinedload(A.b)`; get the related class with \
+`Root.a.property.mapper.class_`. Using the requested strategy for every segment raises \
+"Loader strategies ... conflict".
 - a name that moved to another module -> import it from the new module
 
 Set can_fix=false (and leave code empty) ONLY if no rewrite of the target statements can keep \
@@ -271,7 +288,7 @@ def build_prompt(change: Change, examples: str, feedback: str = "") -> str:
         replacement=f"`{change.new_symbol}`" if change.new_symbol else "not stated",
         description=" ".join(change.description.split())[:600] or "-",
         evidence=" ".join(change.evidence.split())[:400] or "-",
-        examples=examples, feedback=feedback,
+        examples=examples, feedback=feedback, max_line=MAX_NEW_LINE_CHARS,
         rules=VERIFY_RULES if change.source == "verify" else "",
     )
 
@@ -430,6 +447,24 @@ def unified_diff(before: str, after: str, file: str, newline: str = "\n") -> str
 
 # Doğrulamanın izole kopyasının yolu (tsc mesajlarında geçer): birim adına / rapora girmesin
 TEMP_COPY_RE = re.compile(r"/[^\s\"'()]*?cub-verify-[^/\s]+/[^/\s\"']+/")
+
+
+def output_problem(before: str, after: str) -> str | None:
+    """Codemod'un ürettiği koddaki okunabilirlik / kırılganlık sorunları (yeni satırlarda).
+    Testleri geçse bile birleştirilemeyecek kodu reddeder; hata LLM'e geri verilir."""
+    old = set(before.splitlines())
+    new_lines = [line for line in after.splitlines() if line not in old]
+    for line in new_lines:
+        trick = next((t for t in FRAME_TRICKS if t in line), None)
+        if trick:
+            return (f"The rewritten code inspects the call stack ({trick.strip('(.')}): this is "
+                    f"fragile and unreadable. Use names available at the target (a `cls` "
+                    f"parameter, the model in the query) or set can_fix=false.")
+        if len(line) > MAX_NEW_LINE_CHARS:
+            return (f"A rewritten line is {len(line)} characters long (limit "
+                    f"{MAX_NEW_LINE_CHARS}): write readable code, not nested lambdas or reduce "
+                    f"one-liners.")
+    return None
 
 
 class RepairLoop:
@@ -733,6 +768,8 @@ class PythonCodemodGenerator(RepairLoop, CodemodGenerator):
             result = self._runner(code, source, targets)
             if not result.ok:
                 return f"{file}: {result.error}"
+            if result.changed and (problem := output_problem(source, result.source)):
+                return f"{file}: {problem}"
             changed |= result.changed
         return None if changed else "Kod hedef kullanımlarda hiçbir değişiklik yapmadı."
 

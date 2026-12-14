@@ -18,6 +18,13 @@ için yayın 1.0.1 olarak yapıldı. 1.0'a göre eklenenler:
   raporunda fast-check.
 - Belgeler: [`docs/kurulum.md`](docs/kurulum.md), README sonuç tablosu, benchmark ölçümü.
 - GitLab bileşeninin `bot-ref` varsayılanı ve örnekler `v1.0.1`.
+- Yeni hazır şablon **module_all**: kaldırılmış `modül.__all__` (SQLAlchemy 2.0) → modülün
+  genel, alt modül olmayan adları. flask-sqlalchemy'de bütün testleri ilk satırda düşüren
+  kırılma artık LLM'siz düzeliyor.
+- LLM codemod'larının ürettiği kod okunabilir olmalı: çağrı yığınını inceleyen
+  (`sys._getframe` …) ya da 200 karakteri aşan yeni satırlar reddedilir ve hata LLM'e geri
+  verilir. İsteme SQLAlchemy noktalı yükleyici yolu kuralı eklendi (`defaultload(A.b).joinedload(B.c)`).
+  İstem sürümü 4: önbellekteki Python LLM codemod'ları bir kez yeniden üretilir.
 
 Aşağıdaki özellik listesi bu yayının tamamını anlatır.
 

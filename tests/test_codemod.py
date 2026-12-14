@@ -463,3 +463,45 @@ def test_calismayan_son_kod_incelemek_icin_saklanir(proje, tmp_path):
     assert "son kod:" in hata
     yol = Path(hata.split("son kod: ")[1].rstrip(")"))
     assert yol.exists() and "import os" in yol.read_text()
+
+
+def test_modul_all_sablonu():
+    """sqlalchemy.__all__ kaldırıldı (2.0): flask-sqlalchemy'de bütün testleri düşüren satır."""
+    sablon = choose_template(degisiklik("sqlalchemy.__all__", "removed"))
+    assert sablon.name == "module_all"
+    kaynak = "for key in module.__all__:\n    pass\nx = other.__all__\n"
+    sonuc = run_codemod(sablon.code, kaynak, [(1, 19)])
+    assert sonuc.ok and sonuc.changed, sonuc.error
+    satir = sonuc.source.splitlines()[0]
+    assert satir == ('for key in [_n for _n in dir(module) if not _n.startswith("_") and '
+                     'type(getattr(module, _n)).__name__ != "module"]:')
+    assert sonuc.source.splitlines()[2] == "x = other.__all__"  # hedef değil
+    # Üretilen ifade çalışır: genel adlar, alt modüller hariç
+    import json as module  # noqa: F401 - ifadenin içinde kullanılıyor
+
+    adlar = eval(satir.removeprefix("for key in ").rstrip(":"))
+    assert "dumps" in adlar and "decoder" not in adlar and "_default_encoder" not in adlar
+    assert choose_template(degisiklik("sqlalchemy.__all__", "signature")) is None
+
+
+def test_uretilen_kod_okunabilir_olmali():
+    """sqlalchemy-mixins'te LLM, eksik kök sınıfı sys._getframe ile yığından arayan 800
+    karakterlik satırlar yazmıştı; testler geçse bile birleştirilemez."""
+    from code_update_bot.ecosystems.python.codemod import output_problem
+
+    once = "result.append(joinedload(path))\n"
+    hile = "result.append(f(sys._getframe()))\n"
+    assert "call stack" in output_problem(once, hile)
+    uzun = "result.append(" + "x" * 250 + ")\n"
+    assert "characters long" in output_problem(once, uzun)
+    assert output_problem(once, "result.append(defaultload(A.b).joinedload(B.c))\n") is None
+    # projede zaten olan satırlar sayılmaz
+    assert output_problem(hile, hile + "y = 1\n") is None
+
+
+def test_istemde_okunabilirlik_ve_sqlalchemy_yol_kurali():
+    from code_update_bot.ecosystems.python.codemod import build_prompt
+
+    istem = build_prompt(degisiklik("sqlalchemy.orm.joinedload", "signature"), "örnek")
+    assert "defaultload(Root.a).joinedload(A.b)" in istem
+    assert "sys._getframe" in istem and "at most 200 characters" in istem
